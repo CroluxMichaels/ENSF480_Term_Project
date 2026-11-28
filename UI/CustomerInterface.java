@@ -12,6 +12,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutionException;
 import javax.swing.*;
+import javax.swing.border.Border;
+import javax.swing.table.DefaultTableModel;
+import javax.swing.table.TableColumn;
 import javax.swing.text.SimpleAttributeSet;
 import javax.swing.text.StyleConstants;
 import java.awt.*;
@@ -167,6 +170,7 @@ public class CustomerInterface implements ActionListener {
     private void searchUI() {
         JDialog searchDialog = new JDialog(frame, "Search Flights", false);
         searchDialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
+        searchDialog.setLayout(new BorderLayout());
 
         // Create search interface components here
         JLabel originLabel = new JLabel("Origin");
@@ -196,23 +200,8 @@ public class CustomerInterface implements ActionListener {
             }
         });
         JButton searchButton = new JButton("Search");
-        searchButton.addActionListener(event -> {
-            String origin = originText.getText();
-            String destination = destinationText.getText();
-            LocalDate date = LocalDate.parse(dateText.getText());
-            FlightController flightController = new FlightController();
-            String airlineCode = null;
-            if (!airlineText.getText().isBlank()){
-                airlineCode = airlineText.getText();
-            }
-            try {
-                ArrayList<Flight> flights = flightController.searchFlights(origin, destination, date, airlineCode);
-                // Display Flights code
-            } catch (SQLException e) {
-                searchButton.setText("Database Error");
-            }
-        });
         JPanel searchPanel = new JPanel(new GridLayout(5, 2, 10, 10));
+        JPanel resultsPanel = new JPanel(new BorderLayout());
         searchPanel.setBorder(BorderFactory.createEmptyBorder(15, 15, 15, 15));
         searchPanel.add(originLabel);
         searchPanel.add(originText);
@@ -226,7 +215,68 @@ public class CustomerInterface implements ActionListener {
         buttonPanel.add(searchButton);
         searchPanel.add(new JLabel());
         searchPanel.add(buttonPanel);
-        searchDialog.add(searchPanel);
+        searchDialog.add(searchPanel, BorderLayout.NORTH);
+        searchDialog.add(resultsPanel,BorderLayout.CENTER);
+        searchButton.addActionListener(event -> {
+            String origin = originText.getText();
+            String destination = destinationText.getText();
+            LocalDate date = LocalDate.parse(dateText.getText());
+            FlightController flightController = new FlightController();
+            String airlineCode = null;
+            if (!airlineText.getText().isBlank()){
+                airlineCode = airlineText.getText();
+            }
+            try {
+                ArrayList<Flight> flights = flightController.searchFlights(origin, destination, date, airlineCode);
+                if (flights.isEmpty()){
+                    resultsPanel.removeAll();
+                    resultsPanel.add(new JLabel("No flights found", JLabel.CENTER));
+
+                    resultsPanel.revalidate();
+                    resultsPanel.repaint();
+                    searchDialog.pack();
+                    return;
+
+                }
+                // Display Flights code
+                String[] columnNames = { "Flight number",
+                        "Airline", "Origin", "Destination",
+                        "Departure", "Arrival", "Available seats",
+                        "Price"
+                };
+                DefaultTableModel model = new DefaultTableModel(columnNames, 0) {
+                    @Override
+                    public boolean isCellEditable(int row, int column){
+                        return false;
+                    }
+                };
+                for (Flight flight: flights){
+                    Object[] row = {
+                            flight.getFlightDesignator(),
+                            flight.getAirlineName(),
+                            flight.getRoute().getOrigin(),
+                            flight.getRoute().getDestination(),
+                            flight.getDepartureTime(),
+                            flight.getArrivalTime(),
+                            flight.getAvailableSeats(),
+                            flight.getFare()
+                    };
+                    model.addRow(row);
+                }
+                JTable flightTable = new JTable(model);
+                JScrollPane scrollPane = new JScrollPane(flightTable);
+                scrollPane.setPreferredSize(new Dimension(800, 250));
+                resultsPanel.removeAll();
+                resultsPanel.add(scrollPane, BorderLayout.CENTER);
+                resultsPanel.revalidate();
+                resultsPanel.repaint();
+                searchDialog.pack();
+
+            } catch (SQLException e) {
+                searchButton.setText("Database Error");
+                e.printStackTrace();
+            }
+        });
         searchDialog.pack();
         searchDialog.setLocationRelativeTo(frame);
         searchDialog.setVisible(true);
