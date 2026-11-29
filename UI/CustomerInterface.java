@@ -2,6 +2,8 @@ package UI;
 
 import Business.Flight;
 import Business.FlightController;
+import Business.Promotion;
+import Business.PromotionsController;
 import Data.DatabaseConnection;
 
 import java.awt.event.MouseAdapter;
@@ -95,25 +97,41 @@ public class CustomerInterface implements ActionListener {
     }
 
     private void loadPromotions(JTextPane promotions) {
-        new SwingWorker<List<String>, Void>() {
+        new SwingWorker<List<Promotion>, Void>() {
             @Override
-            protected List<String> doInBackground() throws java.sql.SQLException {
-                return DatabaseConnection.getInstance().getActivePromotions();
+            protected List<Promotion> doInBackground() throws java.sql.SQLException {
+                PromotionsController controller = new PromotionsController();
+                return controller.getActivePromotions();
             }
-
             @Override
             protected void done() {
                 try {
-                    List<String> offers = get();
-                    showPromotionText(promotions, offers.isEmpty()
-                            ? "No active promotions right now."
-                            : String.join("\n\n", offers));
+                    List<Promotion> offers = get();
+                    if (offers.isEmpty()){
+                        showPromotionText(promotions, "No active promotions right now.");
+                    }
+                    else {
+                        StringBuilder text = new StringBuilder();
+                        for (Promotion promotion: offers){
+                            text.append(promotion.getOfferCode());
+                            text.append("\n");
+                            text.append(promotion.getPercentOff().stripTrailingZeros().toPlainString());
+                            text.append("% off\n");
+                            text.append(promotion.getNewsMessage());
+                            text.append("\n");
+                            text.append("Valid through ");
+                            text.append(promotion.getEndsOn());
+                            text.append("\n\n");
+                        }
+                        String offer = text.toString();
+                        showPromotionText(promotions, offer);
+                    }
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                     showPromotionText(promotions, "Loading promotions was interrupted.");
                 } catch (ExecutionException e) {
                     showPromotionText(promotions, "Unable to load promotions.");
-                    e.getCause().printStackTrace();
+                    e.printStackTrace();
                 }
             }
         }.execute();
