@@ -8,6 +8,7 @@ import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.sql.SQLException;
 import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutionException;
@@ -250,14 +251,15 @@ public class CustomerInterface implements ActionListener {
                         return false;
                     }
                 };
+                DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
                 for (Flight flight: flights){
                     Object[] row = {
                             flight.getFlightDesignator(),
                             flight.getAirlineName(),
                             flight.getRoute().getOrigin(),
                             flight.getRoute().getDestination(),
-                            flight.getDepartureTime(),
-                            flight.getArrivalTime(),
+                            flight.getDepartureTime().format(formatter),
+                            flight.getArrivalTime().format(formatter),
                             flight.getAvailableSeats(),
                             flight.getFare()
                     };
