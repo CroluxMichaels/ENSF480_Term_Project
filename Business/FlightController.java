@@ -13,7 +13,16 @@ public class FlightController {
         database = DatabaseConnection.getInstance();
     }
     public ArrayList<Flight> searchFlights(String origin, String destination, LocalDate date, String airlineCode) throws SQLException {
-        // TODO
+        return search(origin, destination, date, airlineCode, "", "", false);
+    }
+
+    public ArrayList<Flight> findBookableFlights(String origin, String destination, LocalDate date,
+                                                 String tail, String flightNumber) throws SQLException {
+        return search(origin, destination, date, "", tail, flightNumber, true);
+    }
+
+    private ArrayList<Flight> search(String origin, String destination, LocalDate date, String airlineCode,
+                                     String tail, String flightNumber, boolean agentSearch) throws SQLException {
         StringBuilder query = new StringBuilder(
                 "SELECT " +
                         "f.scheduled_flight_id, " +
@@ -50,17 +59,13 @@ public class FlightController {
                         "GROUP BY scheduled_flight_id " +
                         ") b ON b.scheduled_flight_id = f.scheduled_flight_id " +
 
-                        "WHERE f.origin = ? " +
-                        "AND f.destination = ? " +
-                        "AND f.leaves_at >= ? " +
+                        "WHERE f.leaves_at >= ? " +
                         "AND f.leaves_at < ? " +
                         "AND f.scheduled = TRUE "
         );
         // Parameters for the prepared statement
         ArrayList<Object> parameters = new ArrayList<>();
 
-        parameters.add(origin);
-        parameters.add(destination);
         parameters.add(Timestamp.valueOf(date.atStartOfDay()));
         parameters.add(Timestamp.valueOf(date.plusDays(1).atStartOfDay()));
 
@@ -68,6 +73,26 @@ public class FlightController {
         if (airlineCode != null && !airlineCode.isBlank()) {
             query.append("AND a.carrier_code = ? ");
             parameters.add(airlineCode);
+        }
+        if (!agentSearch || !origin.isBlank()) {
+            query.append("AND f.origin = ? ");
+            parameters.add(origin);
+        }
+        if (!agentSearch || !destination.isBlank()) {
+            query.append("AND f.destination = ? ");
+            parameters.add(destination);
+        }
+        if (agentSearch) {
+            query.append("AND f.leaves_at > UTC_TIMESTAMP() ");
+            if (!tail.isBlank()) {
+                query.append("AND f.tail_number = ? ");
+                parameters.add(tail);
+            }
+            if (!flightNumber.isBlank()) {
+                query.append("AND f.flight_designator = ? ");
+                parameters.add(flightNumber);
+            }
+            query.append("ORDER BY f.leaves_at, f.flight_designator");
         }
         // Execute the query and map the results into Flight objects
         return database.executeQuery(
@@ -111,3 +136,6 @@ public class FlightController {
         );
     }
 }
+
+
+

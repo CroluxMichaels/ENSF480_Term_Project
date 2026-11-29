@@ -12,6 +12,12 @@ public class Booking {
     private boolean paid;
     private String flightDesignator;
     private LocalDateTime departureTime;
+    private LocalDateTime arrivalTime;
+
+    public LocalDateTime getArrivalTime() {
+        return arrivalTime;
+    }
+
     private int assignedSeat;
     private BigDecimal bookedFare;
     private LocalDateTime cancelledAt;
@@ -81,6 +87,14 @@ public class Booking {
                    LocalDateTime departureTime, int assignedSeat,
                    BigDecimal bookedFare, LocalDateTime cancelledAt) {
 
+        this(id, flightDesignator, route, departureTime, assignedSeat, bookedFare, cancelledAt, null, false);
+    }
+
+    public Booking(int id, String flightDesignator, Route route, LocalDateTime departureTime,
+                   int assignedSeat, BigDecimal bookedFare, LocalDateTime cancelledAt,
+                   LocalDateTime arrivalTime, boolean paid) {
+        this.arrivalTime = arrivalTime;
+        this.paid = paid;
         this.id = id;
         this.flightDesignator = flightDesignator;
         this.route = route;

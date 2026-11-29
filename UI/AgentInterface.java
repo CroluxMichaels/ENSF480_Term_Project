@@ -1,8 +1,13 @@
 package UI;
 
-import Data.DatabaseConnection;
-import Data.DatabaseConnection.AgentProfile;
-import Data.DatabaseConnection.AgentTrip;
+import Business.Booking;
+import Business.BookingController;
+import Business.CustomerController;
+import Business.CustomerController.AgentProfile;
+import Business.CustomerController.CustomerMatch;
+import Business.CustomerController.SavedTrip;
+import Business.Flight;
+import Business.FlightController;
 import javax.swing.*;
 import java.awt.*;
 import java.time.LocalDate;
@@ -13,10 +18,12 @@ import java.util.concurrent.ExecutionException;
 import java.util.function.Consumer;
 
 public class AgentInterface {
-    private final DatabaseConnection db = DatabaseConnection.getInstance();
+    private final CustomerController customerController = new CustomerController();
+    private final BookingController bookingController = new BookingController();
+    private final FlightController flightController = new FlightController();
     private JFrame frame;
-    private final JComboBox<String> customers = new JComboBox<>();
-    private final JComboBox<AgentTrip> trips = new JComboBox<>();
+    private final JComboBox<CustomerMatch> customers = new JComboBox<>();
+    private final JComboBox<Booking> trips = new JComboBox<>();
     private final JLabel first = new JLabel(), last = new JLabel(), email = new JLabel();
     private final JLabel agentId = new JLabel(), saved = new JLabel(), details = new JLabel();
     private final JTextField phone = new JTextField(15);
@@ -33,6 +40,11 @@ public class AgentInterface {
         agent = username;
         frame = new JFrame("Agent Dashboard");
         JPanel page = buildDashboard();
+        customers.setRenderer(renderer((CustomerMatch c) -> c.firstName() + " " + c.familyName()
+                + " (" + c.username() + ")"));
+        trips.setRenderer(renderer((Booking b) -> "#" + b.getId() + "   " + b.getFlightDesignator()
+                + "   " + b.getRoute().getOrigin() + " → " + b.getRoute().getDestination()
+                + (b.getCancelledAt() == null ? "" : "  (cancelled)")));
         customers.setEnabled(false);
         displayTrip();
         trips.addActionListener(e -> displayTrip());
@@ -42,17 +54,17 @@ public class AgentInterface {
         frame.setSize(900, 570);
         frame.setLocationRelativeTo(null);
         frame.setVisible(true);
-        run(() -> db.getAgentName(agent), name -> agentId.setText("Welcome, " + name));
+        run(() -> customerController.getAgentName(agent), name -> agentId.setText("Welcome, " + name));
         customers.addActionListener(e -> {
             if (customers.isEnabled() && customers.getSelectedItem() != null) loadCustomer();
         });
         searchCustomer.addActionListener(e -> findCustomer());
         lookup.addActionListener(e -> { if (searchCustomer.isEnabled()) findCustomer(); });
         preference.addActionListener(e -> {
-            String customer = (String) customers.getSelectedItem();
+            String customer = ((CustomerMatch) customers.getSelectedItem()).username();
             boolean enabled = news.isSelected();
             lockCustomer();
-            run(() -> { db.setCustomerNews(agent, customer, enabled); return enabled; },
+            run(() -> { customerController.setCustomerNews(agent, customer, enabled); return enabled; },
                     value -> message("Notification preference saved."), this::loadCustomer);
         });
         lockCustomer();
@@ -141,7 +153,7 @@ public class AgentInterface {
         return row;
     }
 
-    private record CustomerData(AgentProfile profile, List<AgentTrip> trips) {}
+    private record CustomerData(AgentProfile profile, List<Booking> trips) {}
 
     private void lockCustomer() {
         customers.setEnabled(false);
@@ -161,7 +173,7 @@ public class AgentInterface {
         customers.removeAllItems(); trips.removeAllItems();
         first.setText(""); last.setText(""); email.setText(""); phone.setText("");
         saved.setText(""); news.setSelected(false); details.setText("Searching…");
-        run(() -> db.findAssignedCustomers(agent, term), names -> {
+        run(() -> customerController.findAssignedCustomers(agent, term), names -> {
             names.forEach(customers::addItem);
             if (names.isEmpty()) details.setText("No assigned customers match your search.");
             else loadCustomer();
@@ -174,18 +186,22 @@ public class AgentInterface {
     }
 
     private void loadCustomer() {
-        String name = (String) customers.getSelectedItem();
+        String name = ((CustomerMatch) customers.getSelectedItem()).username();
         lockCustomer();
         trips.removeAllItems();
         first.setText(""); last.setText(""); email.setText(""); phone.setText("");
         news.setSelected(false); saved.setText(""); details.setText("Loading customer…");
-        run(() -> new CustomerData(db.getAgentProfile(agent, name), db.getAgentTrips(agent, name)), data -> {
+        run(() -> new CustomerData(customerController.getAgentProfile(agent, name), bookingController.getAgentTrips(agent, name)), data -> {
             AgentProfile p = data.profile();
             first.setText(p.first()); last.setText(p.last()); email.setText(p.email());
             phone.setText(p.phone()); news.setSelected(p.news());
-            saved.setText(p.savedTrip() == null ? "No saved template." : "Saved template: " + p.savedTrip());
+            SavedTrip template = p.savedTrip();
+            saved.setText(template == null ? "No saved template." : "Saved template: "
+                    + template.route().getOrigin() + " → " + template.route().getDestination()
+                    + "   " + template.departure() + " – " + template.arrival()
+                    + "   Seat " + template.seat());
             data.trips().forEach(trips::addItem);
-            for (AgentTrip t : data.trips()) if (t.id()==newestBooking) trips.setSelectedItem(t);
+            for (Booking t : data.trips()) if (t.getId()==newestBooking) trips.setSelectedItem(t);
             newestBooking = 0;
             trips.setEnabled(!data.trips().isEmpty());
             manage.setEnabled(true); news.setEnabled(true); preference.setEnabled(true);
@@ -198,48 +214,48 @@ public class AgentInterface {
     }
 
     private void displayTrip() {
-        AgentTrip trip = (AgentTrip) trips.getSelectedItem();
-        payment.setEnabled(trip != null && !trip.cancelled() && !trip.paid());
-        phone.setEnabled(trip != null && !trip.cancelled());
+        Booking trip = (Booking) trips.getSelectedItem();
+        payment.setEnabled(trip != null && trip.getCancelledAt() == null && !trip.getPaid());
+        phone.setEnabled(trip != null && trip.getCancelledAt() == null);
 
-        details.setText(trip == null ? "No booking selected." : "<html>Departure: " + trip.origin()
-                + " &nbsp; " + trip.departure() + " UTC<br>Arrival: " + trip.destination()
-                + " &nbsp; " + trip.arrival() + " UTC<br>Seat: " + trip.seat() + "</html>");
+        details.setText(trip == null ? "No booking selected." : "<html>Departure: " + trip.getRoute().getOrigin()
+                + " &nbsp; " + trip.getDepartureTime() + " UTC<br>Arrival: " + trip.getRoute().getDestination()
+                + " &nbsp; " + trip.getArrivalTime() + " UTC<br>Seat: " + trip.getAssignedSeat() + "</html>");
     }
 
     private void saveTemplate() {
-        AgentTrip trip = (AgentTrip) trips.getSelectedItem();
-        String customer = (String) customers.getSelectedItem(), number = phone.getText().trim();
+        Booking trip = (Booking) trips.getSelectedItem();
+        String customer = ((CustomerMatch) customers.getSelectedItem()).username(), number = phone.getText().trim();
         boolean preference = news.isSelected();
         lockCustomer();
-        run(() -> { db.saveAgentTemplate(agent, customer, trip.id(), number, preference); return trip; },
+        run(() -> { bookingController.saveAgentTemplate(agent, customer, trip.getId(), number, preference); return trip; },
                 t -> {
-                    newestBooking = t.id();
-                    message("Template saved for booking #" + t.id() + ".");
+                    newestBooking = t.getId();
+                    message("Template saved for booking #" + t.getId() + ".");
                 },
                 this::loadCustomer);
     }
 
-    private java.util.function.BiConsumer<String, AgentTrip> paymentHandler;
+    private java.util.function.BiConsumer<String, Booking> paymentHandler;
 
-    public void setPaymentHandler(java.util.function.BiConsumer<String, AgentTrip> handler) {
+    public void setPaymentHandler(java.util.function.BiConsumer<String, Booking> handler) {
         paymentHandler = handler;
     }
 
     private void showPayment() {
-        AgentTrip t = (AgentTrip) trips.getSelectedItem();
+        Booking t = (Booking) trips.getSelectedItem();
         if (paymentHandler != null) {
-            paymentHandler.accept((String) customers.getSelectedItem(), t);
+            paymentHandler.accept(((CustomerMatch) customers.getSelectedItem()).username(), t);
             return;
         }
         JOptionPane.showMessageDialog(frame, "Customer: " + customers.getSelectedItem()
-                        + "\nBooking #" + t.id() + "   " + t.flight() + "\nBooked fare: CAD " + t.fare()
-                        + "\nStatus: " + (t.paid() ? "Paid" : "No approved payment"),
+                        + "\nBooking #" + t.getId() + "   " + t.getFlightDesignator() + "\nBooked fare: CAD " + t.getBookedFare()
+                        + "\nStatus: " + (t.getPaid() ? "Paid" : "No approved payment"),
                 "Payment handoff · awaiting payment screen", JOptionPane.PLAIN_MESSAGE);
     }
 
     private void showSchedule() {
-        String customer = (String) customers.getSelectedItem();
+        String customer = ((CustomerMatch) customers.getSelectedItem()).username();
         JDialog dialog = new JDialog(frame, "Manage Booking · " + customer, true);
         dialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
         JPanel form = new JPanel(new GridLayout(0, 2, 8, 5));
@@ -247,15 +263,16 @@ public class AgentInterface {
         JTextField origin = field(form, "From airport"), destination = field(form, "To airport");
         JTextField plane = field(form, "Airplane code (optional)"), flight = field(form, "Flight number (optional)");
         JButton search = new JButton("Search Flights"), back = new JButton("Back");
-        DefaultListModel<DatabaseConnection.FlightChoice> model = new DefaultListModel<>();
-        JList<DatabaseConnection.FlightChoice> result = new JList<>(model);
+        DefaultListModel<Flight> model = new DefaultListModel<>();
+        JList<Flight> result = new JList<>(model);
+        result.setCellRenderer(renderer(this::flightSummary));
         result.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         result.setVisibleRowCount(6);
         JButton template = new JButton("Save as Template");
-        AgentTrip activeBooking = (AgentTrip) trips.getSelectedItem();
-        template.setEnabled(activeBooking != null && !activeBooking.cancelled());
+        Booking activeBooking = (Booking) trips.getSelectedItem();
+        template.setEnabled(activeBooking != null && activeBooking.getCancelledAt() == null);
         if (activeBooking != null) {
-            template.setToolTipText("Save reservation #" + activeBooking.id() + " as a template");
+            template.setToolTipText("Save reservation #" + activeBooking.getId() + " as a template");
         }
         template.addActionListener(e -> {
             if (phone.getText().trim().length() > 32) {
@@ -270,39 +287,39 @@ public class AgentInterface {
         JLabel status = new JLabel("Enter a departure date to find flights.");
         result.addListSelectionListener(e -> reserve.setEnabled(result.getSelectedValue()!=null));
         search.addActionListener(e -> {
-            String day = date.getText().trim();
-            try { LocalDate.parse(day); }
+            LocalDate day;
+            try { day = LocalDate.parse(date.getText().trim()); }
             catch (DateTimeParseException ex) { message("Use a departure date such as 2027-02-08."); return; }
             String from = origin.getText().trim(), to = destination.getText().trim();
             String tail = plane.getText().trim(), code = flight.getText().trim();
             search.setEnabled(false); model.clear(); status.setText("Searching…");
-            run(() -> db.findBookableFlights(from,to,day,tail,code), matches -> {
+            run(() -> flightController.findBookableFlights(from,to,day,tail,code), matches -> {
                 matches.forEach(model::addElement);
                 status.setText(matches.isEmpty() ? "No matching flights." : "Select a flight to choose a seat.");
             }, () -> { search.setEnabled(true);
                 if ("Searching…".equals(status.getText())) status.setText("Unable to load flights."); });
         });
         reserve.addActionListener(e -> {
-            DatabaseConnection.FlightChoice selected = result.getSelectedValue();
+            Flight selected = result.getSelectedValue();
             reserve.setEnabled(false); search.setEnabled(false); result.setEnabled(false); back.setEnabled(false);
             template.setEnabled(false);
             dialog.setDefaultCloseOperation(JDialog.DO_NOTHING_ON_CLOSE);
-            run(() -> db.getFreeSeats(selected.id()), seats -> {
+            run(() -> bookingController.getFreeSeats(selected.getFlightId()), seats -> {
                 if (seats.isEmpty()) { message("This flight has no available seats."); return; }
                 Integer seat = (Integer) JOptionPane.showInputDialog(dialog,
-                        "Book for " + customer + "\n" + selected + "\nSelect a seat and press OK to book.",
+                        "Book for " + customer + "\n" + flightSummary(selected) + "\nSelect a seat and press OK to book.",
                         "Confirm booking", JOptionPane.QUESTION_MESSAGE,null,seats.toArray(),seats.get(0));
                 if (seat==null) return;
                 dialog.dispose();
                 lockCustomer();
-                run(() -> db.bookForCustomer(agent,customer,selected,seat), id -> {
+                run(() -> bookingController.bookForCustomer(agent,customer,selected,seat), id -> {
                     newestBooking=id;
                     message("Booking #" + id + " saved. Select Proceed to Payment when ready.");
                 }, this::loadCustomer);
             }, () -> {
                 reserve.setEnabled(result.getSelectedValue()!=null); search.setEnabled(true);
                 result.setEnabled(true); back.setEnabled(true);
-                template.setEnabled(activeBooking != null && !activeBooking.cancelled());
+                template.setEnabled(activeBooking != null && activeBooking.getCancelledAt() == null);
                 dialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
             });
         });
@@ -316,6 +333,19 @@ public class AgentInterface {
         panel.add(footer, BorderLayout.SOUTH);
         dialog.add(panel); dialog.getRootPane().setDefaultButton(search);
         dialog.pack(); dialog.setLocationRelativeTo(frame); dialog.setVisible(true);
+    }
+
+    private String flightSummary(Flight flight) {
+        return flight.getFlightDesignator() + "   " + flight.getRoute().getOrigin()
+                + " → " + flight.getRoute().getDestination() + "  |  " + flight.getDepartureTime()
+                + " – " + flight.getArrivalTime() + " UTC  |  CAD " + flight.getFare()
+                + "  |  " + flight.getAircraft().getTailNumber();
+    }
+
+    private <T> ListCellRenderer<T> renderer(java.util.function.Function<T, String> format) {
+        DefaultListCellRenderer renderer = new DefaultListCellRenderer();
+        return (list, value, index, selected, focused) -> renderer.getListCellRendererComponent(
+                list, value == null ? "" : format.apply(value), index, selected, focused);
     }
 
     private JTextField field(JPanel panel, String caption) {
@@ -343,6 +373,9 @@ public class AgentInterface {
         }.execute();
     }
 }
+
+
+
 
 
 
