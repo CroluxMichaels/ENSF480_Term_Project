@@ -90,7 +90,9 @@ public class LoginInterface implements ActionListener, MouseListener {
             }
             else if (role.equals("agent")) {
                 statusLabel.setText("Agent login successful!");
-                //AgentInterface agentInterface = new AgentInterface();
+                AgentInterface agentInterface = new AgentInterface();
+                agentInterface.setupAgentUI(username);
+                frame.dispose();
             }
             else if (role.equals("admin")) {
                 statusLabel.setText("Admin login successful!");
@@ -98,8 +100,8 @@ public class LoginInterface implements ActionListener, MouseListener {
             }
         } catch (SQLException exception) {
             statusLabel.setText("Unable to connect to the database.");
-            exception.printStackTrace();
 
+            exception.printStackTrace();
         } finally {
             Arrays.fill(passwordChars, '\0');
             passwordField.setText("");

@@ -252,6 +252,3 @@ public class CustomerInterface implements ActionListener {
         }
     }
 }
-
-
-
