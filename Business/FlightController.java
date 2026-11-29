@@ -21,6 +21,11 @@ public class FlightController {
         return search(origin, destination, date, "", tail, flightNumber, true);
     }
 
+    public ArrayList<Flight> findBookableFlights(String origin, String destination, LocalDate date,
+                                                 String airline, String tail, String number) throws SQLException {
+        return search(origin, destination, date, airline, tail, number, true);
+    }
+
     private ArrayList<Flight> search(String origin, String destination, LocalDate date, String airlineCode,
                                      String tail, String flightNumber, boolean agentSearch) throws SQLException {
         StringBuilder query = new StringBuilder(

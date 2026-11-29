@@ -5,13 +5,8 @@ import Business.BookingController;
 import Business.CustomerController;
 import Business.CustomerController.AgentProfile;
 import Business.CustomerController.CustomerMatch;
-import Business.CustomerController.SavedTrip;
-import Business.Flight;
-import Business.FlightController;
 import javax.swing.*;
 import java.awt.*;
-import java.time.LocalDate;
-import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutionException;
@@ -20,15 +15,16 @@ import java.util.function.Consumer;
 public class AgentInterface {
     private final CustomerController customerController = new CustomerController();
     private final BookingController bookingController = new BookingController();
-    private final FlightController flightController = new FlightController();
     private JFrame frame;
     private final JComboBox<CustomerMatch> customers = new JComboBox<>();
-    private final JComboBox<Booking> trips = new JComboBox<>();
+    private final DefaultListModel<Booking> reservations = new DefaultListModel<>();
+    private final JList<Booking> trips = new JList<>(reservations);
     private final JLabel first = new JLabel(), last = new JLabel(), email = new JLabel();
-    private final JLabel agentId = new JLabel(), saved = new JLabel(), details = new JLabel();
-    private final JTextField phone = new JTextField(15);
+    private final JLabel agentId = new JLabel(), details = new JLabel();
     private final JCheckBox news = new JCheckBox("Receive promotions");
     private final JButton payment = new JButton("Proceed to Payment");
+    private final JButton create = new JButton("Create Booking");
+    private final JButton edit = new JButton("Edit Profile");
     private final JButton manage = new JButton("Manage Booking");
     private final JButton searchCustomer = new JButton("Find Customer");
     private final JButton preference = new JButton("Save Preference");
@@ -42,12 +38,16 @@ public class AgentInterface {
         JPanel page = buildDashboard();
         customers.setRenderer(renderer((CustomerMatch c) -> c.firstName() + " " + c.familyName()
                 + " (" + c.username() + ")"));
-        trips.setRenderer(renderer((Booking b) -> "#" + b.getId() + "   " + b.getFlightDesignator()
-                + "   " + b.getRoute().getOrigin() + " → " + b.getRoute().getDestination()
-                + (b.getCancelledAt() == null ? "" : "  (cancelled)")));
+        trips.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        trips.setVisibleRowCount(6);
+        trips.setCellRenderer(renderer((Booking booking) -> "#" + booking.getId() + "   "
+                + booking.getFlightDesignator() + "   " + booking.getRoute().getOrigin()
+                + " → " + booking.getRoute().getDestination() + "   ·   " + reservationStatus(booking)));
         customers.setEnabled(false);
         displayTrip();
-        trips.addActionListener(e -> displayTrip());
+        trips.addListSelectionListener(event -> {
+            if (!event.getValueIsAdjusting()) displayTrip();
+        });
         payment.addActionListener(e -> showPayment());
         frame.add(new JScrollPane(page));
         frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
@@ -83,7 +83,11 @@ public class AgentInterface {
         identity.add(title, BorderLayout.NORTH);
         identity.add(agentId, BorderLayout.SOUTH);
 
-        manage.addActionListener(e -> showSchedule());
+        manage.addActionListener(e -> manageReservation());
+        create.addActionListener(e -> bookingActions(frame).chooseFlight(null, this::refreshBooking));
+        edit.addActionListener(e -> profileForm(false));
+        JButton newProfile = new JButton("Add Customer");
+        newProfile.addActionListener(e -> profileForm(true));
         JButton logout = new JButton("Log Out");
         logout.addActionListener(e -> {
             new LoginInterface().SetupLoginUI();
@@ -96,28 +100,30 @@ public class AgentInterface {
 
         JPanel customer = section("Customer");
         customer.add(labeled("Name or email", lookup));
-        customer.add(row(searchCustomer));
+        customer.add(row(searchCustomer, newProfile, edit));
         customer.add(labeled("Matches", customers));
         customer.add(labeled("First name", first));
         customer.add(labeled("Family name", last));
         customer.add(labeled("Email", email));
-        customer.add(labeled("Phone", phone));
 
-        JPanel booking = section("Booking");
-        booking.add(labeled("Reservation", trips));
+        JPanel booking = section("Reservations");
+        trips.getAccessibleContext().setAccessibleName("Reservations");
+        JScrollPane reservationList = new JScrollPane(trips);
+        reservationList.setAlignmentX(Component.LEFT_ALIGNMENT);
+        reservationList.setPreferredSize(new Dimension(390, 132));
+        booking.add(reservationList);
         booking.add(details);
-        booking.add(row(manage, payment));
+        booking.add(row(create, manage, payment));
 
         JPanel columns = new JPanel(new GridLayout(1, 2, 16, 0));
         columns.add(customer);
         columns.add(booking);
-        JPanel template = section("Customer profile");
-        template.add(saved);
-        template.add(row(news, preference));
+        JPanel preferences = section("Customer preferences");
+        preferences.add(row(news, preference));
 
         JPanel sections = new JPanel(new BorderLayout(0, 14));
         sections.add(columns, BorderLayout.NORTH);
-        sections.add(template, BorderLayout.SOUTH);
+        sections.add(preferences, BorderLayout.SOUTH);
         JPanel body = new JPanel(new BorderLayout());
         body.add(sections, BorderLayout.NORTH);
         page.add(body, BorderLayout.CENTER);
@@ -159,8 +165,9 @@ public class AgentInterface {
         customers.setEnabled(false);
         searchCustomer.setEnabled(false);
         trips.setEnabled(false);
+        create.setEnabled(false);
+        edit.setEnabled(false);
         manage.setEnabled(false);
-        phone.setEnabled(false);
         news.setEnabled(false);
         preference.setEnabled(false);
         payment.setEnabled(false);
@@ -170,9 +177,9 @@ public class AgentInterface {
         String term = lookup.getText().trim();
         if (term.isEmpty()) { message("Enter a first name, family name, username or email."); return; }
         lockCustomer();
-        customers.removeAllItems(); trips.removeAllItems();
-        first.setText(""); last.setText(""); email.setText(""); phone.setText("");
-        saved.setText(""); news.setSelected(false); details.setText("Searching…");
+        customers.removeAllItems(); reservations.clear();
+        first.setText(""); last.setText(""); email.setText("");
+        news.setSelected(false); details.setText("Searching…");
         run(() -> customerController.findAssignedCustomers(agent, term), names -> {
             names.forEach(customers::addItem);
             if (names.isEmpty()) details.setText("No assigned customers match your search.");
@@ -188,24 +195,30 @@ public class AgentInterface {
     private void loadCustomer() {
         String name = ((CustomerMatch) customers.getSelectedItem()).username();
         lockCustomer();
-        trips.removeAllItems();
-        first.setText(""); last.setText(""); email.setText(""); phone.setText("");
-        news.setSelected(false); saved.setText(""); details.setText("Loading customer…");
+        reservations.clear();
+        first.setText(""); last.setText(""); email.setText("");
+        news.setSelected(false); details.setText("Loading customer…");
         run(() -> new CustomerData(customerController.getAgentProfile(agent, name), bookingController.getAgentTrips(agent, name)), data -> {
             AgentProfile p = data.profile();
             first.setText(p.first()); last.setText(p.last()); email.setText(p.email());
-            phone.setText(p.phone()); news.setSelected(p.news());
-            SavedTrip template = p.savedTrip();
-            saved.setText(template == null ? "No saved template." : "Saved template: "
-                    + template.route().getOrigin() + " → " + template.route().getDestination()
-                    + "   " + template.departure() + " – " + template.arrival()
-                    + "   Seat " + template.seat());
-            data.trips().forEach(trips::addItem);
-            for (Booking t : data.trips()) if (t.getId()==newestBooking) trips.setSelectedItem(t);
+            news.setSelected(p.news());
+            data.trips().forEach(reservations::addElement);
+            for (Booking booking : data.trips()) {
+                if (booking.getId() == newestBooking) {
+                    trips.setSelectedValue(booking, true);
+                    break;
+                }
+            }
             newestBooking = 0;
             trips.setEnabled(!data.trips().isEmpty());
-            manage.setEnabled(true); news.setEnabled(true); preference.setEnabled(true);
+            create.setEnabled(true);
+            edit.setEnabled(true);
+            news.setEnabled(true);
+            preference.setEnabled(true);
             displayTrip();
+            if (reservations.isEmpty()) {
+                details.setText("This customer has no reservations.");
+            }
         }, () -> {
             customers.setEnabled(true);
             searchCustomer.setEnabled(true);
@@ -213,145 +226,109 @@ public class AgentInterface {
         });
     }
 
+    private String reservationStatus(Booking booking) {
+        if (booking.getCancelledAt() != null) {
+            return "Cancelled";
+        }
+        return booking.getPaid() ? "Paid" : "Unpaid";
+    }
+
     private void displayTrip() {
-        Booking trip = (Booking) trips.getSelectedItem();
-        payment.setEnabled(trip != null && trip.getCancelledAt() == null && !trip.getPaid());
-        phone.setEnabled(trip != null && trip.getCancelledAt() == null);
+        Booking trip = trips.getSelectedValue();
+        boolean manageable = trips.isEnabled() && BookingManagement.isUnpaid(trip);
+        manage.setEnabled(trips.isEnabled() && BookingManagement.canCancel(trip));
+        payment.setEnabled(manageable);
 
-        details.setText(trip == null ? "No booking selected." : "<html>Departure: " + trip.getRoute().getOrigin()
+        details.setText(trip == null ? "Select a reservation to view its details." : "<html>"
+                + reservationStatus(trip) + "<br>Departure: " + trip.getRoute().getOrigin()
                 + " &nbsp; " + trip.getDepartureTime() + " UTC<br>Arrival: " + trip.getRoute().getDestination()
-                + " &nbsp; " + trip.getArrivalTime() + " UTC<br>Seat: " + trip.getAssignedSeat() + "</html>");
+                + " &nbsp; " + trip.getArrivalTime() + " UTC<br>Seat: " + trip.getAssignedSeat()
+                + " &nbsp; · &nbsp; Fare: CAD " + trip.getBookedFare().toPlainString() + "</html>");
     }
 
-    private void saveTemplate() {
-        Booking trip = (Booking) trips.getSelectedItem();
-        String customer = ((CustomerMatch) customers.getSelectedItem()).username(), number = phone.getText().trim();
-        boolean preference = news.isSelected();
-        lockCustomer();
-        run(() -> { bookingController.saveAgentTemplate(agent, customer, trip.getId(), number, preference); return trip; },
-                t -> {
-                    newestBooking = t.getId();
-                    message("Template saved for booking #" + t.getId() + ".");
-                },
-                this::loadCustomer);
+    private BookingManagement bookingActions(Window owner) {
+        return new BookingManagement(owner, agent, ((CustomerMatch) customers.getSelectedItem()).username());
     }
 
-    private java.util.function.BiConsumer<String, Booking> paymentHandler;
-
-    public void setPaymentHandler(java.util.function.BiConsumer<String, Booking> handler) {
-        paymentHandler = handler;
+    private void refreshBooking(int id) {
+        newestBooking = id;
+        loadCustomer();
     }
 
     private void showPayment() {
-        Booking t = (Booking) trips.getSelectedItem();
-        if (paymentHandler != null) {
-            paymentHandler.accept(((CustomerMatch) customers.getSelectedItem()).username(), t);
-            return;
-        }
-        JOptionPane.showMessageDialog(frame, "Customer: " + customers.getSelectedItem()
-                        + "\nBooking #" + t.getId() + "   " + t.getFlightDesignator() + "\nBooked fare: CAD " + t.getBookedFare()
-                        + "\nStatus: " + (t.getPaid() ? "Paid" : "No approved payment"),
-                "Payment handoff · awaiting payment screen", JOptionPane.PLAIN_MESSAGE);
+        Booking booking = trips.getSelectedValue();
+        bookingActions(frame).pay(booking, () -> refreshBooking(booking.getId()));
     }
 
-    private void showSchedule() {
-        String customer = ((CustomerMatch) customers.getSelectedItem()).username();
-        JDialog dialog = new JDialog(frame, "Manage Booking · " + customer, true);
-        dialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
-        JPanel form = new JPanel(new GridLayout(0, 2, 8, 5));
-        JTextField date = field(form, "Departure date (YYYY-MM-DD, UTC)");
-        JTextField origin = field(form, "From airport"), destination = field(form, "To airport");
-        JTextField plane = field(form, "Airplane code (optional)"), flight = field(form, "Flight number (optional)");
-        JButton search = new JButton("Search Flights"), back = new JButton("Back");
-        DefaultListModel<Flight> model = new DefaultListModel<>();
-        JList<Flight> result = new JList<>(model);
-        result.setCellRenderer(renderer(this::flightSummary));
-        result.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        result.setVisibleRowCount(6);
-        JButton template = new JButton("Save as Template");
-        Booking activeBooking = (Booking) trips.getSelectedItem();
-        template.setEnabled(activeBooking != null && activeBooking.getCancelledAt() == null);
-        if (activeBooking != null) {
-            template.setToolTipText("Save reservation #" + activeBooking.getId() + " as a template");
+    private void manageReservation() {
+        Booking booking = trips.getSelectedValue();
+        if (!BookingManagement.canCancel(booking)) return;
+        String[] options = {"Modify Booking", "Cancel Booking", "Back"};
+        int choice = JOptionPane.showOptionDialog(frame, "Reservation #" + booking.getId(),
+                "Manage Existing Booking", JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE,
+                null, options, options[0]);
+        if (choice < 0) return;
+        switch (options[choice]) {
+            case "Modify Booking" -> bookingActions(frame).chooseFlight(booking, this::refreshBooking);
+            case "Cancel Booking" -> bookingActions(frame).cancel(booking, () -> refreshBooking(booking.getId()));
+
         }
-        template.addActionListener(e -> {
-            if (phone.getText().trim().length() > 32) {
-                message("Enter a phone number of at most 32 characters.");
-                return;
+    }
+
+    private void profileForm(boolean creating) {
+        CustomerMatch selected = (CustomerMatch) customers.getSelectedItem();
+        JPanel form = new JPanel(new GridLayout(0, 2, 8, 6));
+        JTextField givenName = new JTextField(creating ? "" : first.getText(), 16);
+        JTextField familyName = new JTextField(creating ? "" : last.getText(), 16);
+        JTextField emailAddress = new JTextField(creating ? "" : email.getText(), 16);
+        form.add(new JLabel("First name")); form.add(givenName);
+        form.add(new JLabel("Family name")); form.add(familyName);
+        form.add(new JLabel("Email")); form.add(emailAddress);
+        JTextField login = new JTextField(16);
+        JPasswordField password = new JPasswordField(16);
+        if (creating) {
+            form.add(new JLabel("Username")); form.add(login);
+            form.add(new JLabel("Password")); form.add(password);
+        }
+        JCheckBox receivesNews = new JCheckBox("Receive promotions", !creating && news.isSelected());
+        form.add(new JLabel("Preferences")); form.add(receivesNews);
+        if (JOptionPane.showConfirmDialog(frame, form, creating ? "Add Customer" : "Edit Customer Profile",
+                JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) != JOptionPane.OK_OPTION) return;
+        String username = creating ? login.getText().trim() : selected.username();
+        String given = givenName.getText().trim(), family = familyName.getText().trim();
+        String address = emailAddress.getText().trim();
+        char[] secret = password.getPassword();
+        String loginPassword = new String(secret);
+        java.util.Arrays.fill(secret, (char) 0);
+        password.setText("");
+        boolean wantsNews = receivesNews.isSelected();
+        BookingManagement.run(frame, () -> {
+            if (creating) {
+                customerController.createProfile(agent, username, given, family, address, loginPassword, wantsNews);
+            } else {
+                customerController.editProfile(agent, username, given, family, address, wantsNews);
             }
-            dialog.dispose();
-            saveTemplate();
+            return new CustomerMatch(username, given, family);
+        }, match -> {
+            customers.setEnabled(false);
+            if (creating) {
+                customers.removeAllItems();
+                lookup.setText(username);
+            } else {
+                int index = customers.getSelectedIndex();
+                customers.insertItemAt(match, index);
+                customers.removeItemAt(index + 1);
+            }
+            if (creating) customers.addItem(match);
+            customers.setSelectedItem(match);
+            loadCustomer();
         });
-        JButton reserve = new JButton("Choose Seat");
-        reserve.setEnabled(false);
-        JLabel status = new JLabel("Enter a departure date to find flights.");
-        result.addListSelectionListener(e -> reserve.setEnabled(result.getSelectedValue()!=null));
-        search.addActionListener(e -> {
-            LocalDate day;
-            try { day = LocalDate.parse(date.getText().trim()); }
-            catch (DateTimeParseException ex) { message("Use a departure date such as 2027-02-08."); return; }
-            String from = origin.getText().trim(), to = destination.getText().trim();
-            String tail = plane.getText().trim(), code = flight.getText().trim();
-            search.setEnabled(false); model.clear(); status.setText("Searching…");
-            run(() -> flightController.findBookableFlights(from,to,day,tail,code), matches -> {
-                matches.forEach(model::addElement);
-                status.setText(matches.isEmpty() ? "No matching flights." : "Select a flight to choose a seat.");
-            }, () -> { search.setEnabled(true);
-                if ("Searching…".equals(status.getText())) status.setText("Unable to load flights."); });
-        });
-        reserve.addActionListener(e -> {
-            Flight selected = result.getSelectedValue();
-            reserve.setEnabled(false); search.setEnabled(false); result.setEnabled(false); back.setEnabled(false);
-            template.setEnabled(false);
-            dialog.setDefaultCloseOperation(JDialog.DO_NOTHING_ON_CLOSE);
-            run(() -> bookingController.getFreeSeats(selected.getFlightId()), seats -> {
-                if (seats.isEmpty()) { message("This flight has no available seats."); return; }
-                Integer seat = (Integer) JOptionPane.showInputDialog(dialog,
-                        "Book for " + customer + "\n" + flightSummary(selected) + "\nSelect a seat and press OK to book.",
-                        "Confirm booking", JOptionPane.QUESTION_MESSAGE,null,seats.toArray(),seats.get(0));
-                if (seat==null) return;
-                dialog.dispose();
-                lockCustomer();
-                run(() -> bookingController.bookForCustomer(agent,customer,selected,seat), id -> {
-                    newestBooking=id;
-                    message("Booking #" + id + " saved. Select Proceed to Payment when ready.");
-                }, this::loadCustomer);
-            }, () -> {
-                reserve.setEnabled(result.getSelectedValue()!=null); search.setEnabled(true);
-                result.setEnabled(true); back.setEnabled(true);
-                template.setEnabled(activeBooking != null && activeBooking.getCancelledAt() == null);
-                dialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
-            });
-        });
-        back.addActionListener(e -> dialog.dispose());
-        JPanel panel = new JPanel(new BorderLayout(0, 10));
-        panel.setBorder(BorderFactory.createEmptyBorder(16, 18, 12, 18));
-        panel.add(form, BorderLayout.NORTH); panel.add(new JScrollPane(result), BorderLayout.CENTER);
-        JPanel footer = new JPanel(new BorderLayout());
-        footer.add(status, BorderLayout.NORTH);
-        footer.add(row(search, reserve, template, back), BorderLayout.SOUTH);
-        panel.add(footer, BorderLayout.SOUTH);
-        dialog.add(panel); dialog.getRootPane().setDefaultButton(search);
-        dialog.pack(); dialog.setLocationRelativeTo(frame); dialog.setVisible(true);
-    }
-
-    private String flightSummary(Flight flight) {
-        return flight.getFlightDesignator() + "   " + flight.getRoute().getOrigin()
-                + " → " + flight.getRoute().getDestination() + "  |  " + flight.getDepartureTime()
-                + " – " + flight.getArrivalTime() + " UTC  |  CAD " + flight.getFare()
-                + "  |  " + flight.getAircraft().getTailNumber();
     }
 
     private <T> ListCellRenderer<T> renderer(java.util.function.Function<T, String> format) {
         DefaultListCellRenderer renderer = new DefaultListCellRenderer();
         return (list, value, index, selected, focused) -> renderer.getListCellRendererComponent(
                 list, value == null ? "" : format.apply(value), index, selected, focused);
-    }
-
-    private JTextField field(JPanel panel, String caption) {
-        JTextField input = new JTextField(16);
-        JLabel label = new JLabel(caption); label.setLabelFor(input);
-        panel.add(label); panel.add(input); return input;
     }
 
     private void message(String text) { JOptionPane.showMessageDialog(frame, text); }

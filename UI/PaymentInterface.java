@@ -87,7 +87,7 @@ public class PaymentInterface implements ActionListener, MouseListener {
         cardNumberPanel.setMaximumSize(new Dimension(Integer.MAX_VALUE, cardNumberPanel.getPreferredSize().height));
         expiryPanel.setMaximumSize(new Dimension(Integer.MAX_VALUE, expiryPanel.getPreferredSize().height));
         cvvPanel.setMaximumSize(new Dimension(Integer.MAX_VALUE, cvvPanel.getPreferredSize().height));
-        
+
         fieldPanel.add(Box.createVerticalGlue());
         fieldPanel.add(reservationIDPanel);
         fieldPanel.add(Box.createRigidArea(new Dimension(0, 20)));
@@ -107,9 +107,9 @@ public class PaymentInterface implements ActionListener, MouseListener {
         frame.add(fieldPanel);
         frame.setVisible(true);
 
-    firstClickNumber = false;
-    firstClickExpiry = false;
-    firstClickCVV = false;
+        firstClickNumber = false;
+        firstClickExpiry = false;
+        firstClickCVV = false;
     }
 
     @Override
@@ -180,3 +180,6 @@ public class PaymentInterface implements ActionListener, MouseListener {
         inter.setupPayUI();
     }
 }
+
+
+

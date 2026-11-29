@@ -1,7 +1,6 @@
 package UI;
 
 import Business.*;
-import Data.DatabaseConnection;
 
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
@@ -135,79 +134,7 @@ public class CustomerInterface implements ActionListener {
     }
 
     private void showBookings(String username) {
-        JDialog dialog = new JDialog(frame, "My Bookings", true);
-        dialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
-
-        JLabel heading = new JLabel("My Bookings");
-        heading.setFont(heading.getFont().deriveFont(Font.BOLD, 24f));
-        JTextArea details = new JTextArea("Loading your bookings…", 16, 44);
-        details.setEditable(false);
-        details.setFont(statusLabel.getFont());
-        details.setLineWrap(true);
-        details.setWrapStyleWord(true);
-        details.setMargin(new Insets(12, 14, 12, 14));
-
-        JButton back = new JButton("Back to Customer Menu");
-        back.addActionListener(event -> dialog.dispose());
-        JPanel panel = new JPanel(new BorderLayout(0, 12));
-        panel.setBorder(BorderFactory.createEmptyBorder(18, 20, 12, 20));
-        panel.add(heading, BorderLayout.NORTH);
-        panel.add(new JScrollPane(details), BorderLayout.CENTER);
-        panel.add(centerButton(back), BorderLayout.SOUTH);
-        dialog.add(panel);
-        dialog.pack();
-        dialog.setLocationRelativeTo(frame);
-
-        new SwingWorker<List<Booking>, Void>() {
-            @Override
-            protected List<Booking> doInBackground() throws java.sql.SQLException {
-                BookingController controller = new BookingController();
-                return controller.getCustomerBookings(username);
-            }
-
-            @Override
-            protected void done() {
-                try {
-                    List<Booking> bookings = get();
-                    if (bookings.isEmpty()) {
-                        details.setText("You have no bookings yet.");
-                    }
-                    else {
-                        StringBuilder text = new StringBuilder();
-                        DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
-
-                        for (Booking booking: bookings){
-                            text.append("Booking #");
-                            text.append(booking.getId());
-                            text.append(" | ");
-                            text.append(booking.getCancelledAt() == null ? "Booked" : "Cancelled");
-                            text.append("\nFlight ");
-                            text.append(booking.getFlightDesignator());
-                            text.append(" ");
-                            text.append(booking.getRoute().getOrigin());
-                            text.append(" → ");
-                            text.append(booking.getRoute().getDestination());
-                            text.append("\nDeparture (UTC): ");
-                            text.append(booking.getDepartureTime().format(formatter));
-                            text.append("\nSeat: ");
-                            text.append(booking.getAssignedSeat());
-                            text.append("   Fare: CAD ");
-                            text.append(booking.getBookedFare().toPlainString());
-                            text.append("\n\n");
-                        }
-                        details.setText(text.toString());
-                    }
-                    details.setCaretPosition(0);
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                    details.setText("Loading bookings was interrupted.");
-                } catch (ExecutionException e) {
-                    details.setText("Unable to load your bookings. Close this window and try again.");
-                    e.printStackTrace();
-                }
-            }
-        }.execute();
-        dialog.setVisible(true);
+        new BookingManagement(frame, username, username).show();
     }
 
     private void searchUI() {
@@ -346,3 +273,6 @@ public class CustomerInterface implements ActionListener {
         }
     }
 }
+
+
+

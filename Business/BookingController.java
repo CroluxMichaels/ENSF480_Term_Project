@@ -60,26 +60,6 @@ public class BookingController {
                 """, BookingController::mapBookings, agent, customer);
     }
 
-    public void saveAgentTemplate(String agent, String customer, int booking, String phone,
-                                  boolean news) throws SQLException {
-        // The SELECT rechecks the assignment and uses the booked itinerary from MySQL.
-        int count = database.executeUpdate("""
-                INSERT INTO customer_trip_template
-                  (customer_account_id,origin,destination,leaves_at,lands_at,assigned_seat,phone,receives_news)
-                SELECT b.customer_account_id,f.origin,f.destination,f.leaves_at,f.lands_at,b.assigned_seat,?,?
-                FROM booking b JOIN flight f ON f.scheduled_flight_id=b.scheduled_flight_id
-                JOIN agent_customer ac ON ac.customer_account_id=b.customer_account_id
-                JOIN person a ON a.account_id=ac.agent_account_id
-                JOIN person p ON p.account_id=ac.customer_account_id
-                WHERE a.login_name=? AND p.login_name=? AND b.reservation_id=? AND b.cancelled_at IS NULL
-                ON DUPLICATE KEY UPDATE origin=VALUES(origin),destination=VALUES(destination),
-                  leaves_at=VALUES(leaves_at),lands_at=VALUES(lands_at),assigned_seat=VALUES(assigned_seat),
-                  phone=VALUES(phone),receives_news=VALUES(receives_news)
-                """, phone, news, agent, customer, booking);
-        if (count == 0 && getAgentTrips(agent, customer).stream().noneMatch(t -> t.getId() == booking && t.getCancelledAt() == null))
-            throw new SQLException("Booking unavailable.");
-    }
-
     public java.util.List<Integer> getFreeSeats(int flight) throws SQLException {
         return database.executeQuery("""
                 SELECT f.seat_capacity,b.occupied_seat FROM flight f LEFT JOIN booking b
@@ -95,24 +75,123 @@ public class BookingController {
         }, flight);
     }
 
-    public int bookForCustomer(String agent, String customer, Flight flight, int seat) throws SQLException {
+    private static final String ACCESS = """
+            owner.role_name = 'CUSTOMER' AND owner.account_status = 'ACTIVE'
+            AND actor.account_status = 'ACTIVE'
+            AND (actor.account_id = owner.account_id OR (
+                actor.role_name = 'AGENT' AND EXISTS (
+                    SELECT 1 FROM agent_customer ac WHERE ac.agent_account_id = actor.account_id
+                        AND ac.customer_account_id = owner.account_id)))
+            """;
+
+    public int bookForCustomer(String actor, String customer, Flight flight, int seat) throws SQLException {
         String sql = """
-                INSERT INTO booking(customer_account_id,scheduled_flight_id,assigned_seat,booked_fare,created_by)
-                SELECT p.account_id,f.scheduled_flight_id,?,f.fare,a.account_id FROM agent_customer ac
-                JOIN person a ON a.account_id=ac.agent_account_id JOIN person p ON p.account_id=ac.customer_account_id
-                JOIN flight f ON f.scheduled_flight_id=?
-                WHERE a.login_name=? AND p.login_name=? AND a.account_status='ACTIVE' AND p.account_status='ACTIVE'
-                  AND f.scheduled=TRUE AND f.leaves_at>UTC_TIMESTAMP() AND ? BETWEEN 1 AND f.seat_capacity
-                  AND f.fare=?
-                """;
+                INSERT INTO booking(customer_account_id, scheduled_flight_id, assigned_seat, booked_fare, created_by)
+                SELECT owner.account_id, f.scheduled_flight_id, ?, f.fare, actor.account_id
+                FROM customer c JOIN person owner ON owner.account_id = c.customer_account_id
+                JOIN person actor ON actor.login_name = ?
+                JOIN flight f ON f.scheduled_flight_id = ?
+                WHERE owner.login_name = ? AND f.scheduled = TRUE AND f.leaves_at > UTC_TIMESTAMP()
+                  AND ? BETWEEN 1 AND f.seat_capacity AND f.fare = ? AND
+                """ + ACCESS;
         try {
-            return database.insertAndGetId(sql, seat, flight.getFlightId(), agent, customer, seat, flight.getFare());
-        } catch (SQLException e) {
-            if (e.getErrorCode() == 1062) {
-                throw new SQLException("That seat was just taken. Select another seat.", e);
-            }
-            throw e;
+            return database.inTransaction(session ->
+                    session.insert(sql, seat, actor, flight.getFlightId(), customer, seat, flight.getFare()));
+        } catch (SQLException failure) {
+            throw seatError(failure);
         }
+    }
+
+    public boolean cancelBooking(String actor, String customer, int reservationId) throws SQLException {
+        return database.inTransaction(session -> {
+            lockActiveBooking(session, actor, customer, reservationId);
+            boolean wasPaid = hasApprovedPayment(session, reservationId);
+            session.update("UPDATE booking SET cancelled_at = UTC_TIMESTAMP() WHERE reservation_id = ?", reservationId);
+            return wasPaid;
+        });
+    }
+
+    public java.math.BigDecimal modifyBooking(String actor, String customer, int reservationId, Flight flight, int seat)
+            throws SQLException {
+        try {
+            return database.inTransaction(session -> {
+                lockActiveBooking(session, actor, customer, reservationId);
+                boolean wasPaid = hasApprovedPayment(session, reservationId);
+                java.math.BigDecimal fare = session.query("""
+                        SELECT target.fare
+                        FROM booking b
+                        JOIN flight original ON original.scheduled_flight_id = b.scheduled_flight_id
+                        JOIN flight target ON target.scheduled_flight_id = ?
+                            AND target.flight_designator = original.flight_designator
+                            AND target.origin = original.origin AND target.destination = original.destination
+                        WHERE b.reservation_id = ? AND target.scheduled = TRUE
+                          AND target.leaves_at = ? AND target.leaves_at > UTC_TIMESTAMP()
+                          AND ? BETWEEN 1 AND target.seat_capacity
+                        FOR UPDATE
+                        """, rows -> rows.next() ? rows.getBigDecimal(1) : null,
+                        flight.getFlightId(), reservationId, flight.getDepartureTime(), seat);
+                if (fare == null) {
+                    throw new SQLException("The same flight or requested seat is unavailable.");
+                }
+                if (!wasPaid && fare.compareTo(flight.getFare()) != 0) {
+                    throw new SQLException("The fare changed. Search again to review it.");
+                }
+                if (wasPaid) {
+                    session.update("""
+                            UPDATE booking SET scheduled_flight_id = ?, assigned_seat = ?
+                            WHERE reservation_id = ?
+                            """, flight.getFlightId(), seat, reservationId);
+                } else {
+                    session.update("""
+                            UPDATE booking SET booked_fare = IF(scheduled_flight_id = ?, booked_fare, ?),
+                                offer_code = IF(scheduled_flight_id = ?, offer_code, NULL),
+                                scheduled_flight_id = ?, assigned_seat = ? WHERE reservation_id = ?
+                            """, flight.getFlightId(), fare, flight.getFlightId(), flight.getFlightId(), seat, reservationId);
+                }
+                return session.query("SELECT booked_fare FROM booking WHERE reservation_id = ?", rows -> {
+                    rows.next();
+                    return rows.getBigDecimal(1);
+                }, reservationId);
+            });
+        } catch (SQLException failure) {
+            throw seatError(failure);
+        }
+    }
+
+    static java.math.BigDecimal lockUnpaidBooking(DatabaseConnection.Session session, String actor,
+                                                  String customer, int reservationId) throws SQLException {
+        var fare = lockActiveBooking(session, actor, customer, reservationId);
+        if (hasApprovedPayment(session, reservationId)) {
+            throw new SQLException("This reservation is already paid.");
+        }
+        return fare;
+    }
+
+    private static java.math.BigDecimal lockActiveBooking(DatabaseConnection.Session session, String actor,
+                                                          String customer, int reservationId) throws SQLException {
+        java.math.BigDecimal fare = session.query("""
+                SELECT b.booked_fare FROM booking b JOIN person owner ON owner.account_id = b.customer_account_id
+                JOIN person actor ON actor.login_name = ?
+                WHERE owner.login_name = ? AND b.reservation_id = ? AND b.cancelled_at IS NULL AND
+                """ + ACCESS + " FOR UPDATE",
+                rows -> rows.next() ? rows.getBigDecimal(1) : null, actor, customer, reservationId);
+        if (fare == null) {
+            throw new SQLException("This reservation is unavailable.");
+        }
+        return fare;
+    }
+
+    private static boolean hasApprovedPayment(DatabaseConnection.Session session, int reservationId)
+            throws SQLException {
+        return session.query("SELECT 1 FROM payment WHERE paid_reservation = ?",
+                rows -> rows.next(), reservationId);
+    }
+
+    private SQLException seatError(SQLException failure) {
+        if (failure.getErrorCode() == 1062) {
+            return new SQLException("That seat was just taken. Select another seat.", failure);
+        }
+        return failure;
     }
 }
 
