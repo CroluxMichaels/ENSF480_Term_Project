@@ -1,40 +1,26 @@
 package Business;
-import java.util.ArrayList;
 
 public class Aircraft {
-    private int id;
-    private String name;
-    private ArrayList<Seat> seats;
+    private String tailNumber;
+    private String carrierCode;
+    private String modelName;
 
-    public int getId() {
-        return id;
+    public String getTailNumber() {
+        return tailNumber;
     }
 
-    public String getName() {
-        return name;
+    public String getCarrierCode() {
+        return carrierCode;
     }
 
-    public ArrayList<Seat> getSeats() {
-        return seats;
+    public String getModelName() {
+        return modelName;
     }
 
-    public void setId(int id) {
-        this.id = id;
-    }
+    public Aircraft(String tailNumber, String carrierCode,String modelName){
 
-    public void setName(String name) {
-        this.name = name;
-    }
-
-    public void setSeats(ArrayList<Seat> seats) {
-        this.seats = new ArrayList<>();
-        this.seats.addAll(seats);
-    }
-
-    public Aircraft(int id, String name, ArrayList<Seat> seats){
-        this.id = id;
-        this.name = name;
-        this.seats = new ArrayList<>();
-        this.seats.addAll(seats);
+        this.tailNumber = tailNumber;
+        this.carrierCode = carrierCode;
+        this.modelName = modelName;
     }
 }

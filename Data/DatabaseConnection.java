@@ -1,4 +1,3 @@
-
 package Data;
 
 import java.sql.Connection;
@@ -51,52 +50,6 @@ public class DatabaseConnection {
         }
     }
 
-    public java.util.List<String> getActivePromotions() throws SQLException {
-        String sql = """
-                SELECT offer_code, percent_off, news_message, ends_on
-                FROM promotion
-                WHERE CURRENT_DATE BETWEEN starts_on AND ends_on
-                ORDER BY ends_on, offer_code
-                """;
-
-        return executeQuery(sql, rows -> {
-            java.util.List<String> offers = new java.util.ArrayList<>();
-            while (rows.next()) {
-                String discount = rows.getBigDecimal("percent_off").stripTrailingZeros().toPlainString();
-                offers.add(discount + "% off   |   " + rows.getString("offer_code")
-                        + "\n" + rows.getString("news_message")
-                        + "\nValid through " + rows.getDate("ends_on"));
-            }
-            return offers;
-        });
-    }
-
-    public java.util.List<String> getCustomerBookings(String username) throws SQLException {
-        String sql = """
-                SELECT b.reservation_id, f.flight_designator, f.origin, f.destination,
-                       f.leaves_at, b.assigned_seat, b.booked_fare, b.cancelled_at
-                FROM booking b
-                JOIN person p ON p.account_id = b.customer_account_id
-                JOIN flight f ON f.scheduled_flight_id = b.scheduled_flight_id
-                WHERE p.login_name = ?
-                ORDER BY f.leaves_at DESC, b.reservation_id DESC
-                """;
-
-        return executeQuery(sql, rows -> {
-            java.util.List<String> bookings = new java.util.ArrayList<>();
-            while (rows.next()) {
-                String status = rows.getString("cancelled_at") == null ? "Booked" : "Cancelled";
-                bookings.add("Booking #" + rows.getInt("reservation_id") + "  |  " + status
-                        + "\nFlight " + rows.getString("flight_designator") + "   "
-                        + rows.getString("origin") + " → " + rows.getString("destination")
-                        + "\nDeparture (UTC): " + rows.getString("leaves_at")
-                        + "\nSeat: " + rows.getInt("assigned_seat")
-                        + "    Fare: CAD " + rows.getBigDecimal("booked_fare").toPlainString());
-            }
-            return bookings;
-        }, username);
-    }
-
     public int executeUpdate(
             String query,
             Object... parameters) throws SQLException {
@@ -114,7 +67,22 @@ public class DatabaseConnection {
             return pstmt.executeUpdate();
         }
     }
+
+    public int insertAndGetId(String query, Object... parameters) throws SQLException {
+        try (Connection conn = DriverManager.getConnection(url, user, password);
+             PreparedStatement statement = conn.prepareStatement(query, java.sql.Statement.RETURN_GENERATED_KEYS)) {
+            for (int i = 0; i < parameters.length; i++) {
+                statement.setObject(i + 1, parameters[i]);
+            }
+            if (statement.executeUpdate() != 1) {
+                throw new SQLException("Customer or flight changed. Search again.");
+            }
+            try (ResultSet keys = statement.getGeneratedKeys()) {
+                if (keys.next()) {
+                    return keys.getInt(1);
+                }
+                throw new SQLException("Check the customer’s reservations before retrying.");
+            }
+        }
+    }
 }
-
-
-

@@ -1,0 +1,270 @@
+package UI;
+
+
+import Business.*;
+import Data.DatabaseConnection;
+import java.util.List;
+import java.util.concurrent.ExecutionException;
+import javax.swing.*;
+import javax.swing.text.SimpleAttributeSet;
+import javax.swing.text.StyleConstants;
+import java.awt.*;
+import java.awt.event.ActionEvent;
+import java.awt.event.ActionListener;
+
+public class AdminInterface implements ActionListener {
+    private JFrame frame;
+    private JButton logoutButton;
+    private JLabel statusLabel;
+
+    public void setupAdminUI(String username) {
+        frame = new JFrame("Admin Menu");
+        frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+
+        JLabel welcomeLabel = new JLabel("Welcome, " + username, SwingConstants.CENTER);
+        welcomeLabel.setFont(welcomeLabel.getFont().deriveFont(Font.BOLD, 30f));
+        JButton aircraftButton = new JButton("Manage Aircraft");
+        JButton routesButton = new JButton("Manage Routes");
+        JButton flightsButton = new JButton("Manage Flights");
+        logoutButton = new JButton("Log Out");
+        statusLabel = new JLabel(" ", SwingConstants.CENTER);
+
+        aircraftButton.addActionListener(this);
+        routesButton.addActionListener(this);
+        flightsButton.addActionListener(this);
+        logoutButton.addActionListener(this);
+
+        JPanel panel = new JPanel(new GridLayout(5, 1, 0, 10));
+        panel.setBorder(BorderFactory.createEmptyBorder(24, 36, 24, 36));
+        panel.add(welcomeLabel);
+        panel.add(centerButton(aircraftButton));
+        panel.add(centerButton(routesButton));
+        panel.add(centerButton(logoutButton));
+        panel.add(statusLabel);
+
+        // Center the menu at its preferred size when the window grows.
+        JPanel background = new JPanel(new GridBagLayout());
+        JPanel menu = new JPanel(new BorderLayout());
+        menu.add(panel, BorderLayout.NORTH);
+
+        JTextPane flights = new JTextPane();
+        showFlightText(flights, "Loading flights…");
+        flights.setEditable(false);
+        flights.setFont(statusLabel.getFont());
+        flights.setMargin(new Insets(6, 10, 6, 10));
+        JScrollPane offersBox = new JScrollPane(flights);
+        offersBox.setPreferredSize(new Dimension(380, 120));
+        Color promotionBackground = new Color(220, 238, 252);
+        flights.setBackground(promotionBackground);
+        offersBox.getViewport().setBackground(promotionBackground);
+        offersBox.setBorder(BorderFactory.createLineBorder(UIManager.getColor("controlShadow")));
+
+        JLabel heading = new JLabel("Current flights");
+        heading.setFont(heading.getFont().deriveFont(Font.BOLD, 16f));
+        JPanel promotionsPanel = new JPanel(new BorderLayout(0, 6));
+        promotionsPanel.add(heading, BorderLayout.NORTH);
+        promotionsPanel.add(offersBox, BorderLayout.CENTER);
+        menu.add(promotionsPanel, BorderLayout.SOUTH);
+        background.add(menu);
+        frame.add(background);
+        frame.setMinimumSize(new Dimension(800, 800));
+        frame.pack();
+        frame.setLocationRelativeTo(null);
+        frame.setVisible(true);
+        showFlights(flights);
+    }
+
+    private void showFlightText(JTextPane flight, String text) {
+        flight.setText(text);
+        SimpleAttributeSet alignment = new SimpleAttributeSet();
+        StyleConstants.setAlignment(alignment, StyleConstants.ALIGN_CENTER);
+        flight.getStyledDocument().setParagraphAttributes(0, text.length(), alignment, false);
+        flight.setCaretPosition(0);
+        }
+
+        private void showAircraftText(JTextPane aircraft, String text) {
+            aircraft.setText(text);
+            SimpleAttributeSet alignment = new SimpleAttributeSet();
+            StyleConstants.setAlignment(alignment, StyleConstants.ALIGN_CENTER);
+            aircraft.getStyledDocument().setParagraphAttributes(0, text.length(), alignment, false);
+            aircraft.setCaretPosition(0);
+       }
+
+    private void showRouteText(JTextPane route, String text) {
+        route.setText(text);
+        SimpleAttributeSet alignment = new SimpleAttributeSet();
+        StyleConstants.setAlignment(alignment, StyleConstants.ALIGN_CENTER);
+        route.getStyledDocument().setParagraphAttributes(0, text.length(), alignment, false);
+        route.setCaretPosition(0);
+    }
+
+
+
+    private void showFlights(JTextPane flights) {
+
+        new SwingWorker<List<Flight>, Void>() {
+            @Override
+            protected List<Flight> doInBackground() throws java.sql.SQLException {
+                FlightController controller = new FlightController();
+                return controller.getFlights();
+            }
+
+            @Override
+            protected void done() {
+                try {
+                    List<Flight> flight_list = get();
+                    if (flight_list.isEmpty()){
+                        showFlightText(flights, "no flights right now");
+                    }
+                    else {
+                        StringBuilder text = new StringBuilder();
+                        for (Flight flight: flight_list){
+                            text.append(flight.getFlightId());
+                            text.append("\n");
+                            text.append(flight.getAircraft().getTailNumber());
+                            text.append("\n");
+                            text.append(flight.getFlightDesignator());
+                            text.append("\n");
+                            text.append(flight.getRoute());
+                            text.append("\n");
+                            text.append(flight.getAirlineCode());
+                            text.append("\n");
+                            text.append(flight.getAirlineName());
+                            text.append("\n");
+                            text.append(flight.getDepartureTime());
+                            text.append("\n");
+                            text.append(flight.getArrivalTime());
+                            text.append("\n");
+                            text.append(flight.getFare());
+                            text.append("\n");
+                            text.append(flight.getSeatCapacity());
+                            text.append("\n");
+                            text.append(flight.getAvailableSeats());
+                            text.append("\n");
+                            text.append(flight.isScheduled());
+                            text.append("\n\n");
+                        }
+                        String individual_flight = text.toString();
+                        showFlightText(flights, individual_flight);
+                    }
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    showFlightText(flights, "flight search got interrupted");
+                } catch (ExecutionException e) {
+                    showFlightText(flights, "flight search had an error");
+                    e.printStackTrace();
+                }
+            }
+        }.execute();
+    }
+
+    private void showAircraft(JTextPane aircraft) {
+
+        new SwingWorker<List<Aircraft>, Void>() {
+            @Override
+            protected List<Aircraft> doInBackground() throws java.sql.SQLException {
+                AircraftController controller = new AircraftController();
+                return controller.getAircraft();
+            }
+
+            @Override
+            protected void done() {
+                try {
+                    List<Aircraft> aircraft_list = get();
+                    if (aircraft_list.isEmpty()){
+                        showAircraftText(aircraft, "No Aircraft Right Now");
+                    }
+                    else {
+                        StringBuilder text = new StringBuilder();
+                        for (Aircraft aircraft: aircraft_list){
+                            text.append(aircraft.getTailNumber());
+                            text.append("\n");
+                            text.append(aircraft.getCarrierCode());
+                            text.append("\n");
+                            text.append(aircraft.getModelName());
+                            text.append("\n\n");
+                        }
+                        String individual_flight = text.toString();
+                        showFlightText(aircraft, individual_flight);
+                    }
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    showAircraftText(aircraft,"Aircraft showing got interrupted."); //placeholder for now
+                } catch (ExecutionException e) {
+                    showAircraftText(aircraft,"Aircraft Error."); //placeholder for now
+                    e.printStackTrace();
+                }
+            }
+        }.execute();
+    }
+
+    private void showRoute(JTextPane route) {
+
+        new SwingWorker<List<Route>, Void>() {
+            @Override
+            protected List<Route> doInBackground() throws java.sql.SQLException {
+                RouteController controller = new RouteController();
+                return controller.getRoute();
+            }
+
+            @Override
+            protected void done() {
+                try {
+                    List<Route> route_list = get();
+                    if (route_list.isEmpty()){
+                        showRouteText(route, "No Routes Right Now");
+                    }
+                    else {
+                        StringBuilder text = new StringBuilder();
+                        for (Route route: route_list){
+                            text.append(route.getOrigin());
+                            text.append("\n");
+                            text.append(route.getDestination());
+                            text.append("\n\n");
+                        }
+                        String individual_flight = text.toString();
+                        showFlightText(route, individual_flight);
+                    }
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    showRouteText(route,"Route showing got interrupted."); //placeholder for now
+                } catch (ExecutionException e) {
+                    showRouteText(route,"Route Error."); //placeholder for now
+                    e.printStackTrace();
+                }
+            }
+        }.execute();
+    }
+
+
+    private void addAircraft(JTextPane aircraft) {
+
+
+
+
+    }
+
+
+
+
+    private JPanel centerButton(JButton button) {
+        JPanel row = new JPanel(new FlowLayout(FlowLayout.CENTER, 0, 0));
+        row.add(button);
+        return row;
+    }
+
+    @Override
+    public void actionPerformed(ActionEvent event) {
+        if (event.getSource() == logoutButton) {
+            LoginInterface login = new LoginInterface();
+            login.SetupLoginUI();
+            frame.dispose();
+        } else {
+            statusLabel.setText(event.getActionCommand() + " selected.");
+        }
+    }
+}
+
+
+
+
