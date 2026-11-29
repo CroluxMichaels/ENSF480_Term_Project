@@ -1,5 +1,6 @@
 package UI;
 
+import Business.PromotionsController;
 import Data.DatabaseConnection;
 import java.util.List;
 import java.util.concurrent.ExecutionException;

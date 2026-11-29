@@ -3,6 +3,10 @@ package UI;
 
 import Business.*;
 import Data.DatabaseConnection;
+
+import java.awt.event.MouseListener;
+import java.awt.event.MouseEvent;
+import java.sql.SQLException;
 import java.util.List;
 import java.util.concurrent.ExecutionException;
 import javax.swing.*;
@@ -12,31 +16,55 @@ import java.awt.*;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
 
-public class AdminInterface implements ActionListener {
+public class AdminInterface implements ActionListener, MouseListener {
     private JFrame frame;
     private JButton logoutButton;
+    private JLabel tailNumberLabel;
+    private JTextField tailNumberField;
+    private JLabel carrierCodeLabel;
+    private JTextField carrierCodeField;
+    private JLabel modelNameLabel;
+    private JTextField airplaneModelField;
+    private JLabel originLabel;
+    private JTextField originField;
+    private JLabel destinationLabel;
+    private JTextField destinationField;
     private JLabel statusLabel;
 
-    public void setupAdminUI(String username) {
+    private final AircraftController aircraftController = new AircraftController();
+    private final RouteController routeController = new RouteController();
+
+    public void setupAdminUI() {
         frame = new JFrame("Admin Menu");
         frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
 
-        JLabel welcomeLabel = new JLabel("Welcome, " + username, SwingConstants.CENTER);
-        welcomeLabel.setFont(welcomeLabel.getFont().deriveFont(Font.BOLD, 30f));
         JButton aircraftButton = new JButton("Manage Aircraft");
         JButton routesButton = new JButton("Manage Routes");
         JButton flightsButton = new JButton("Manage Flights");
         logoutButton = new JButton("Log Out");
         statusLabel = new JLabel(" ", SwingConstants.CENTER);
 
-        aircraftButton.addActionListener(this);
-        routesButton.addActionListener(this);
-        flightsButton.addActionListener(this);
-        logoutButton.addActionListener(this);
+        tailNumberLabel = new JLabel("Tail Number");
+        carrierCodeLabel = new JLabel("Carrier Code");
+        modelNameLabel = new JLabel("Airplane Model (e.g A380)");
+        tailNumberField = new JTextField("Enter Tail Number", 15);
+        tailNumberField.addMouseListener(this);
+        carrierCodeField = new JTextField("Enter Carrier Code", 15);
+        carrierCodeField.addMouseListener(this);
+        airplaneModelField = new JTextField("Enter Airplane Model", 15);
+        modelNameLabel.addMouseListener(this);
+        statusLabel = new JLabel("");
+        statusLabel.setAlignmentX(Component.CENTER_ALIGNMENT);
+
+        originLabel = new JLabel("Origin");
+        originField = new JTextField("Enter Origin", 15);
+        destinationLabel = new JLabel("Destination");
+        destinationField = new JTextField("Enter Destination", 15);
+        statusLabel = new JLabel("");
+        statusLabel.setAlignmentX(Component.CENTER_ALIGNMENT);
 
         JPanel panel = new JPanel(new GridLayout(5, 1, 0, 10));
         panel.setBorder(BorderFactory.createEmptyBorder(24, 36, 24, 36));
-        panel.add(welcomeLabel);
         panel.add(centerButton(aircraftButton));
         panel.add(centerButton(routesButton));
         panel.add(centerButton(logoutButton));
@@ -59,19 +87,14 @@ public class AdminInterface implements ActionListener {
         offersBox.getViewport().setBackground(promotionBackground);
         offersBox.setBorder(BorderFactory.createLineBorder(UIManager.getColor("controlShadow")));
 
-        JLabel heading = new JLabel("Current flights");
-        heading.setFont(heading.getFont().deriveFont(Font.BOLD, 16f));
-        JPanel promotionsPanel = new JPanel(new BorderLayout(0, 6));
-        promotionsPanel.add(heading, BorderLayout.NORTH);
-        promotionsPanel.add(offersBox, BorderLayout.CENTER);
-        menu.add(promotionsPanel, BorderLayout.SOUTH);
-        background.add(menu);
-        frame.add(background);
-        frame.setMinimumSize(new Dimension(800, 800));
-        frame.pack();
-        frame.setLocationRelativeTo(null);
-        frame.setVisible(true);
-        showFlights(flights);
+        JButton addButton = new JButton("Add");
+        JButton deleteButton = new JButton("Delete");
+        addButton.addActionListener(e -> addAircraft());
+        deleteButton.addActionListener(e -> removeAircraft());
+        aircraftButton.addActionListener(e -> showAircraft(flights));
+        routesButton.addActionListener(this);
+        flightsButton.addActionListener(this);
+        logoutButton.addActionListener(this);
     }
 
     private void showFlightText(JTextPane flight, String text) {
@@ -82,7 +105,7 @@ public class AdminInterface implements ActionListener {
         flight.setCaretPosition(0);
         }
 
-        private void showAircraftText(JTextPane aircraft, String text) {
+    private void showAircraftText(JTextPane aircraft, String text) {
             aircraft.setText(text);
             SimpleAttributeSet alignment = new SimpleAttributeSet();
             StyleConstants.setAlignment(alignment, StyleConstants.ALIGN_CENTER);
@@ -204,7 +227,7 @@ public class AdminInterface implements ActionListener {
             @Override
             protected List<Route> doInBackground() throws java.sql.SQLException {
                 RouteController controller = new RouteController();
-                return controller.getRoute();
+                return controller.getRoutes();
             }
 
             @Override
@@ -237,12 +260,74 @@ public class AdminInterface implements ActionListener {
     }
 
 
-    private void addAircraft(JTextPane aircraft) {
+    private void addAircraft() {
 
+        String tailNumber = tailNumberField.getText();
+        String carrierCode = carrierCodeField.getText();
+        String modelName = airplaneModelField.getText();
+            try {
+                aircraftController.addAircraft(tailNumber,carrierCode,modelName);
+                statusLabel.setText("Airplane added.");
+            } catch (SQLException ex) {
+                statusLabel.setText("Could not add airplane.");
+                ex.printStackTrace();
+            }
+        }
 
+    private void removeAircraft() {
 
+        String tailNumber = tailNumberField.getText();
 
+        try {
+            aircraftController.removeAircraft(tailNumber);
+            statusLabel.setText("Airplane removed.");
+        } catch (SQLException ex) {
+            statusLabel.setText("Could not remove airplane.");
+            ex.printStackTrace();
+        }
     }
+
+    private void addRoute() {
+
+        String origin = originField.getText();
+        String destination = destinationField.getText();
+        try {
+            routeController.addRoute(origin, destination);
+            statusLabel.setText("Route added.");
+        } catch (SQLException ex) {
+            statusLabel.setText("Could not add Route.");
+            ex.printStackTrace();
+        }
+    }
+
+
+    private void removeRoute() {
+
+        String origin = originField.getText();
+        String destination = destinationField.getText();
+        try {
+            routeController.removeRoute(origin, destination);
+            statusLabel.setText("Route added.");
+        } catch (SQLException ex) {
+            statusLabel.setText("Could not remove Route.");
+            ex.printStackTrace();
+        }
+    }
+
+    @Override
+    public void mouseClicked(MouseEvent e) {}
+
+    @Override
+    public void mousePressed(MouseEvent e) {}
+
+    @Override
+    public void mouseReleased(MouseEvent e) {}
+
+    @Override
+    public void mouseEntered(MouseEvent e) {}
+
+    @Override
+    public void mouseExited(MouseEvent e) {}
 
 
 
@@ -262,6 +347,12 @@ public class AdminInterface implements ActionListener {
         } else {
             statusLabel.setText(event.getActionCommand() + " selected.");
         }
+    }
+
+
+    public static void main(String[] args){
+        AdminInterface adminInterface = new AdminInterface();
+        adminInterface.setupAdminUI();
     }
 }
 

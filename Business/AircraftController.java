@@ -28,6 +28,11 @@ public class AircraftController {
     }
 
     public int addAircraft(String tail_number, String carrier_code, String model_name) throws SQLException {
+
+        if (carrier_code == null || !carrier_code.matches("[A-Za-z0-9]{2}")) {
+            return -1;
+        }
+
         String sql = """
                  INSERT INTO airplane (tail_number, carrier_code, model_name)
                  VALUES (?, ?, ?)

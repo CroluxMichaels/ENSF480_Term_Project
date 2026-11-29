@@ -6,6 +6,8 @@ import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.List;
+import Business.AircraftController;
 
 public class FlightController {
     private DatabaseConnection database;
@@ -14,6 +16,22 @@ public class FlightController {
     }
     public ArrayList<Flight> searchFlights(String origin, String destination, LocalDate date, String airlineCode) throws SQLException {
         return search(origin, destination, date, airlineCode, "", "", false);
+    }
+
+    public ArrayList<Flight> getFlights(){
+
+        String sql = "SELECT * FROM flight";
+
+        DatabaseConnection connection = DatabaseConnection.getInstance();
+
+        return connection.executeQuery(sql, rows -> {
+            List<Flight> flights = new ArrayList<>();
+            while (rows.next()) {
+                flights.add(new Flight(rows.getInt("FlightId"),
+                        rows.getString("flightDesignator")));
+            }
+            return flights;
+        });
     }
 
     public ArrayList<Flight> findBookableFlights(String origin, String destination, LocalDate date,
@@ -109,6 +127,7 @@ public class FlightController {
 
                         Aircraft aircraft = new Aircraft(
                                 rs.getString("tail_number"),
+                                rs.getString("carrierCode"),
                                 rs.getString("model_name")
                         );
 

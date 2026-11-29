@@ -38,7 +38,7 @@ public class RouteController {
 
     }
 
-    public int removeAircraft(String origin, String destination) throws SQLException {
+    public int removeRoute(String origin, String destination) throws SQLException {
         String sql = """
                 DELETE FROM route
                 WHERE origin = ? AND destination = ?
