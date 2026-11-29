@@ -1,17 +1,19 @@
 package UI;
 
-import Business.Flight;
-import Business.FlightController;
-import Data.DatabaseConnection;
+import Business.*;
 
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.sql.SQLException;
 import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutionException;
 import javax.swing.*;
+import javax.swing.border.Border;
+import javax.swing.table.DefaultTableModel;
+import javax.swing.table.TableColumn;
 import javax.swing.text.SimpleAttributeSet;
 import javax.swing.text.StyleConstants;
 import java.awt.*;
@@ -91,82 +93,54 @@ public class CustomerInterface implements ActionListener {
     }
 
     private void loadPromotions(JTextPane promotions) {
-        new SwingWorker<List<String>, Void>() {
+        new SwingWorker<List<Promotion>, Void>() {
             @Override
-            protected List<String> doInBackground() throws java.sql.SQLException {
-                return DatabaseConnection.getInstance().getActivePromotions();
+            protected List<Promotion> doInBackground() throws java.sql.SQLException {
+                PromotionsController controller = new PromotionsController();
+                return controller.getActivePromotions();
             }
-
             @Override
             protected void done() {
                 try {
-                    List<String> offers = get();
-                    showPromotionText(promotions, offers.isEmpty()
-                            ? "No active promotions right now."
-                            : String.join("\n\n", offers));
+                    List<Promotion> offers = get();
+                    if (offers.isEmpty()){
+                        showPromotionText(promotions, "No active promotions right now.");
+                    }
+                    else {
+                        StringBuilder text = new StringBuilder();
+                        for (Promotion promotion: offers){
+                            text.append(promotion.getOfferCode());
+                            text.append("\n");
+                            text.append(promotion.getPercentOff().stripTrailingZeros().toPlainString());
+                            text.append("% off\n");
+                            text.append(promotion.getNewsMessage());
+                            text.append("\n");
+                            text.append("Valid through ");
+                            text.append(promotion.getEndsOn());
+                            text.append("\n\n");
+                        }
+                        String offer = text.toString();
+                        showPromotionText(promotions, offer);
+                    }
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                     showPromotionText(promotions, "Loading promotions was interrupted.");
                 } catch (ExecutionException e) {
                     showPromotionText(promotions, "Unable to load promotions.");
-                    e.getCause().printStackTrace();
+                    e.printStackTrace();
                 }
             }
         }.execute();
     }
 
     private void showBookings(String username) {
-        JDialog dialog = new JDialog(frame, "My Bookings", true);
-        dialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
-
-        JLabel heading = new JLabel("My Bookings");
-        heading.setFont(heading.getFont().deriveFont(Font.BOLD, 24f));
-        JTextArea details = new JTextArea("Loading your bookings…", 16, 44);
-        details.setEditable(false);
-        details.setFont(statusLabel.getFont());
-        details.setLineWrap(true);
-        details.setWrapStyleWord(true);
-        details.setMargin(new Insets(12, 14, 12, 14));
-
-        JButton back = new JButton("Back to Customer Menu");
-        back.addActionListener(event -> dialog.dispose());
-        JPanel panel = new JPanel(new BorderLayout(0, 12));
-        panel.setBorder(BorderFactory.createEmptyBorder(18, 20, 12, 20));
-        panel.add(heading, BorderLayout.NORTH);
-        panel.add(new JScrollPane(details), BorderLayout.CENTER);
-        panel.add(centerButton(back), BorderLayout.SOUTH);
-        dialog.add(panel);
-        dialog.pack();
-        dialog.setLocationRelativeTo(frame);
-
-        new SwingWorker<List<String>, Void>() {
-            @Override
-            protected List<String> doInBackground() throws java.sql.SQLException {
-                return DatabaseConnection.getInstance().getCustomerBookings(username);
-            }
-
-            @Override
-            protected void done() {
-                try {
-                    List<String> bookings = get();
-                    details.setText(bookings.isEmpty() ? "You have no bookings yet."
-                            : String.join("\n\n", bookings));
-                    details.setCaretPosition(0);
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                    details.setText("Loading bookings was interrupted.");
-                } catch (ExecutionException e) {
-                    details.setText("Unable to load your bookings. Close this window and try again.");
-                    e.getCause().printStackTrace();
-                }
-            }
-        }.execute();
-        dialog.setVisible(true);
+        new BookingManagement(frame, username, username).show();
     }
 
     private void searchUI() {
         JDialog searchDialog = new JDialog(frame, "Search Flights", false);
         searchDialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
+        searchDialog.setLayout(new BorderLayout());
 
         // Create search interface components here
         JLabel originLabel = new JLabel("Origin");
@@ -196,23 +170,8 @@ public class CustomerInterface implements ActionListener {
             }
         });
         JButton searchButton = new JButton("Search");
-        searchButton.addActionListener(event -> {
-            String origin = originText.getText();
-            String destination = destinationText.getText();
-            LocalDate date = LocalDate.parse(dateText.getText());
-            FlightController flightController = new FlightController();
-            String airlineCode = null;
-            if (!airlineText.getText().isBlank()){
-                airlineCode = airlineText.getText();
-            }
-            try {
-                ArrayList<Flight> flights = flightController.searchFlights(origin, destination, date, airlineCode);
-                // Display Flights code
-            } catch (SQLException e) {
-                searchButton.setText("Database Error");
-            }
-        });
         JPanel searchPanel = new JPanel(new GridLayout(5, 2, 10, 10));
+        JPanel resultsPanel = new JPanel(new BorderLayout());
         searchPanel.setBorder(BorderFactory.createEmptyBorder(15, 15, 15, 15));
         searchPanel.add(originLabel);
         searchPanel.add(originText);
@@ -226,7 +185,69 @@ public class CustomerInterface implements ActionListener {
         buttonPanel.add(searchButton);
         searchPanel.add(new JLabel());
         searchPanel.add(buttonPanel);
-        searchDialog.add(searchPanel);
+        searchDialog.add(searchPanel, BorderLayout.NORTH);
+        searchDialog.add(resultsPanel,BorderLayout.CENTER);
+        searchButton.addActionListener(event -> {
+            String origin = originText.getText();
+            String destination = destinationText.getText();
+            LocalDate date = LocalDate.parse(dateText.getText());
+            FlightController flightController = new FlightController();
+            String airlineCode = null;
+            if (!airlineText.getText().isBlank()){
+                airlineCode = airlineText.getText();
+            }
+            try {
+                ArrayList<Flight> flights = flightController.searchFlights(origin, destination, date, airlineCode);
+                if (flights.isEmpty()){
+                    resultsPanel.removeAll();
+                    resultsPanel.add(new JLabel("No flights found", JLabel.CENTER));
+
+                    resultsPanel.revalidate();
+                    resultsPanel.repaint();
+                    searchDialog.pack();
+                    return;
+
+                }
+                // Display Flights code
+                String[] columnNames = { "Flight number",
+                        "Airline", "Origin", "Destination",
+                        "Departure", "Arrival", "Available seats",
+                        "Price"
+                };
+                DefaultTableModel model = new DefaultTableModel(columnNames, 0) {
+                    @Override
+                    public boolean isCellEditable(int row, int column){
+                        return false;
+                    }
+                };
+                DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
+                for (Flight flight: flights){
+                    Object[] row = {
+                            flight.getFlightDesignator(),
+                            flight.getAirlineName(),
+                            flight.getRoute().getOrigin(),
+                            flight.getRoute().getDestination(),
+                            flight.getDepartureTime().format(formatter),
+                            flight.getArrivalTime().format(formatter),
+                            flight.getAvailableSeats(),
+                            flight.getFare()
+                    };
+                    model.addRow(row);
+                }
+                JTable flightTable = new JTable(model);
+                JScrollPane scrollPane = new JScrollPane(flightTable);
+                scrollPane.setPreferredSize(new Dimension(800, 250));
+                resultsPanel.removeAll();
+                resultsPanel.add(scrollPane, BorderLayout.CENTER);
+                resultsPanel.revalidate();
+                resultsPanel.repaint();
+                searchDialog.pack();
+
+            } catch (SQLException e) {
+                searchButton.setText("Database Error");
+                e.printStackTrace();
+            }
+        });
         searchDialog.pack();
         searchDialog.setLocationRelativeTo(frame);
         searchDialog.setVisible(true);

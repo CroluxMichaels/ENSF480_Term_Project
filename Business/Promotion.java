@@ -1,37 +1,36 @@
 package Business;
 
+import java.math.BigDecimal;
+import java.time.LocalDate;
+
 public class Promotion {
-    private int id;
-    private String body;
-    private String endDate;
 
-    public int getId() {
-        return id;
+    private String offerCode;
+    private BigDecimal percentOff;
+    private String newsMessage;
+    private LocalDate endsOn;
+
+    public Promotion(String offerCode, BigDecimal percentOff,
+                     String newsMessage, LocalDate endsOn) {
+        this.offerCode = offerCode;
+        this.percentOff = percentOff;
+        this.newsMessage = newsMessage;
+        this.endsOn = endsOn;
     }
 
-    public String getBody() {
-        return body;
+    public String getOfferCode() {
+        return offerCode;
     }
 
-    public String getEndDate() {
-        return endDate;
+    public BigDecimal getPercentOff() {
+        return percentOff;
     }
 
-    public void setId(int id) {
-        this.id = id;
+    public String getNewsMessage() {
+        return newsMessage;
     }
 
-    public void setBody(String body) {
-        this.body = body;
-    }
-
-    public void setEndDate(String endDate) {
-        this.endDate = endDate;
-    }
-
-    public Promotion(int id, String body, String endDate){
-        this.id = id;
-        this.body = body;
-        this.endDate = endDate;
+    public LocalDate getEndsOn() {
+        return endsOn;
     }
 }
