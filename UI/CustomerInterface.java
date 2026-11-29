@@ -1,9 +1,6 @@
 package UI;
 
-import Business.Flight;
-import Business.FlightController;
-import Business.Promotion;
-import Business.PromotionsController;
+import Business.*;
 import Data.DatabaseConnection;
 
 import java.awt.event.MouseAdapter;
@@ -161,25 +158,52 @@ public class CustomerInterface implements ActionListener {
         dialog.pack();
         dialog.setLocationRelativeTo(frame);
 
-        new SwingWorker<List<String>, Void>() {
+        new SwingWorker<List<Booking>, Void>() {
             @Override
-            protected List<String> doInBackground() throws java.sql.SQLException {
-                return DatabaseConnection.getInstance().getCustomerBookings(username);
+            protected List<Booking> doInBackground() throws java.sql.SQLException {
+                BookingController controller = new BookingController();
+                return controller.getCustomerBookings(username);
             }
 
             @Override
             protected void done() {
                 try {
-                    List<String> bookings = get();
-                    details.setText(bookings.isEmpty() ? "You have no bookings yet."
-                            : String.join("\n\n", bookings));
+                    List<Booking> bookings = get();
+                    if (bookings.isEmpty()) {
+                        details.setText("You have no bookings yet.");
+                    }
+                    else {
+                        StringBuilder text = new StringBuilder();
+                        DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
+
+                        for (Booking booking: bookings){
+                            text.append("Booking #");
+                            text.append(booking.getId());
+                            text.append(" | ");
+                            text.append(booking.getCancelledAt() == null ? "Booked" : "Cancelled");
+                            text.append("\nFlight ");
+                            text.append(booking.getFlightDesignator());
+                            text.append(" ");
+                            text.append(booking.getRoute().getOrigin());
+                            text.append(" → ");
+                            text.append(booking.getRoute().getDestination());
+                            text.append("\nDeparture (UTC): ");
+                            text.append(booking.getDepartureTime().format(formatter));
+                            text.append("\nSeat: ");
+                            text.append(booking.getAssignedSeat());
+                            text.append("   Fare: CAD ");
+                            text.append(booking.getBookedFare().toPlainString());
+                            text.append("\n\n");
+                        }
+                        details.setText(text.toString());
+                    }
                     details.setCaretPosition(0);
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                     details.setText("Loading bookings was interrupted.");
                 } catch (ExecutionException e) {
                     details.setText("Unable to load your bookings. Close this window and try again.");
-                    e.getCause().printStackTrace();
+                    e.printStackTrace();
                 }
             }
         }.execute();
