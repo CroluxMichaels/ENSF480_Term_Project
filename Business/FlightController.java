@@ -2,10 +2,13 @@ package Business;
 
 import Data.DatabaseConnection;
 
+import java.math.BigDecimal;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.List;
+import Business.AircraftController;
 
 public class FlightController {
     private DatabaseConnection database;
@@ -14,6 +17,70 @@ public class FlightController {
     }
     public ArrayList<Flight> searchFlights(String origin, String destination, LocalDate date, String airlineCode) throws SQLException {
         return search(origin, destination, date, airlineCode, "", "", false);
+    }
+
+    public ArrayList<Flight> getFlights() throws SQLException{
+
+        String sql = "SELECT * FROM flight";
+
+        DatabaseConnection connection = DatabaseConnection.getInstance();
+
+        return connection.executeQuery(sql, rows -> {
+            ArrayList<Flight> flights = new ArrayList<>();
+            while (rows.next()) {
+                Timestamp departure = rows.getTimestamp("leaves_at");
+                Timestamp arrival = rows.getTimestamp("lands_at");
+
+                Aircraft aircraft = new Aircraft(rows.getString("tail_number"), null,null);
+
+                Route route = new Route(rows.getString("origin"), rows.getString("destination"));
+
+                Flight flight = new Flight(
+                        rows.getInt("scheduled_flight_id"),
+                        rows.getString("flight_designator"),
+                        aircraft,
+                        route,
+                        null,
+                        null,
+                        departure.toLocalDateTime(),
+                        arrival.toLocalDateTime(),
+                        rows.getBigDecimal("fare"),
+                        rows.getInt("seat_capacity"),
+                        0,
+                        rows.getBoolean("scheduled")
+                );
+
+                flights.add(flight);
+            }
+
+            return flights;
+        });
+    }
+
+    public int addFlight(int flight_id, String flight_designator, Aircraft aircraft,
+    Route route, Timestamp departure, Timestamp arrival, BigDecimal fare, int capacity, boolean scheduled) throws SQLException {
+
+        String sql = """
+                 INSERT INTO airplane (scheduled_flight_id, flight_designator, tail_number, origin
+                 , destination, leaves_at, lands_at, fare, seat_capacity, scheduled)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """;
+        DatabaseConnection connection = DatabaseConnection.getInstance();
+
+        return connection.executeUpdate(sql, flight_id, flight_designator, aircraft.getTailNumber(), route.getOrigin()
+        , route.getDestination(), departure, arrival, fare, capacity, scheduled);
+
+    }
+
+    public int removeFlight(int flight_id) throws SQLException {
+        String sql = """
+                DELETE FROM flight
+                WHERE flight_id = ?
+        """;
+        DatabaseConnection connection = DatabaseConnection.getInstance();
+
+        return connection.executeUpdate(sql, flight_id);
+
     }
 
     public ArrayList<Flight> findBookableFlights(String origin, String destination, LocalDate date,
@@ -109,6 +176,7 @@ public class FlightController {
 
                         Aircraft aircraft = new Aircraft(
                                 rs.getString("tail_number"),
+                                rs.getString("carrierCode"),
                                 rs.getString("model_name")
                         );
 

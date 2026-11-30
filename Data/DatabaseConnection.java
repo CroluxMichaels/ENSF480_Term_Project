@@ -1,4 +1,3 @@
-
 package Data;
 
 import java.sql.Connection;
@@ -157,6 +156,3 @@ public class DatabaseConnection {
     }
 
 }
-
-
-
