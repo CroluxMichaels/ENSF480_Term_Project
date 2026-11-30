@@ -70,7 +70,6 @@ public class AdminInterface implements ActionListener, MouseListener {
         panel.add(centerButton(logoutButton));
         panel.add(statusLabel);
 
-        // Center the menu at its preferred size when the window grows.
         JPanel background = new JPanel(new GridBagLayout());
         JPanel menu = new JPanel(new BorderLayout());
         menu.add(panel, BorderLayout.NORTH);
@@ -80,12 +79,17 @@ public class AdminInterface implements ActionListener, MouseListener {
         flights.setEditable(false);
         flights.setFont(statusLabel.getFont());
         flights.setMargin(new Insets(6, 10, 6, 10));
-        JScrollPane offersBox = new JScrollPane(flights);
-        offersBox.setPreferredSize(new Dimension(380, 120));
+        JScrollPane flightsBox = new JScrollPane(flights);
+        flightsBox.setPreferredSize(new Dimension(380, 120));
         Color promotionBackground = new Color(220, 238, 252);
         flights.setBackground(promotionBackground);
-        offersBox.getViewport().setBackground(promotionBackground);
-        offersBox.setBorder(BorderFactory.createLineBorder(UIManager.getColor("controlShadow")));
+        flightsBox.getViewport().setBackground(promotionBackground);
+        flightsBox.setBorder(BorderFactory.createLineBorder(UIManager.getColor("controlShadow")));
+
+        frame.add(flightsBox, BorderLayout.CENTER);
+        frame.setSize(500, 300);
+        frame.setLocationRelativeTo(null);
+        frame.setVisible(true);
 
         JButton addButton = new JButton("Add");
         JButton deleteButton = new JButton("Delete");
@@ -95,6 +99,65 @@ public class AdminInterface implements ActionListener, MouseListener {
         routesButton.addActionListener(this);
         flightsButton.addActionListener(this);
         logoutButton.addActionListener(this);
+
+        JPanel tailNumberPanel = new JPanel();
+        tailNumberPanel.add(tailNumberLabel);
+        tailNumberPanel.add(tailNumberField);
+        tailNumberPanel.setLayout(new FlowLayout());
+
+        JPanel carrierCodePanel = new JPanel();
+        carrierCodePanel.add(carrierCodeLabel);
+        carrierCodePanel.add(carrierCodeField);
+        carrierCodePanel.setLayout(new FlowLayout());
+
+       JPanel modelNamePanel = new JPanel();
+        modelNamePanel.add(modelNameLabel);
+        modelNamePanel.add(airplaneModelField);
+        modelNamePanel.setLayout(new FlowLayout());
+
+        JPanel originPanel = new JPanel();
+        originPanel.add(originLabel);
+        originPanel.add(originField);
+        originPanel.setLayout(new FlowLayout());
+
+        JPanel destinationPanel = new JPanel();
+        destinationPanel.add(destinationLabel);
+        destinationPanel.add(destinationField);
+        destinationPanel.setLayout(new FlowLayout());
+
+        JPanel actionPanel = new JPanel(new FlowLayout());
+        actionPanel.add(addButton);
+        actionPanel.add(deleteButton);
+
+        JPanel fieldPanel = new JPanel();
+        fieldPanel.setLayout(new BoxLayout(fieldPanel, BoxLayout.Y_AXIS));
+        tailNumberPanel.setMaximumSize(new Dimension(Integer.MAX_VALUE, tailNumberPanel.getPreferredSize().height));
+        carrierCodePanel.setMaximumSize(new Dimension(Integer.MAX_VALUE, carrierCodePanel.getPreferredSize().height));
+        modelNamePanel.setMaximumSize(new Dimension(Integer.MAX_VALUE, modelNamePanel.getPreferredSize().height));
+        originPanel.setMaximumSize(new Dimension(Integer.MAX_VALUE, originPanel.getPreferredSize().height));
+        destinationPanel.setMaximumSize(new Dimension(Integer.MAX_VALUE, destinationPanel.getPreferredSize().height));
+        fieldPanel.add(actionPanel);
+
+        fieldPanel.add(Box.createVerticalGlue());
+        fieldPanel.add(tailNumberPanel);
+        fieldPanel.add(Box.createRigidArea(new Dimension(0, 20)));
+        fieldPanel.add(carrierCodePanel);
+        fieldPanel.add(Box.createVerticalGlue());
+        fieldPanel.add(modelNamePanel);
+        fieldPanel.add(Box.createVerticalGlue());
+        fieldPanel.add(modelNamePanel);
+        fieldPanel.add(Box.createVerticalGlue());
+        fieldPanel.add(originPanel);
+        fieldPanel.add(Box.createVerticalGlue());
+        fieldPanel.add(statusLabel);
+        fieldPanel.add(Box.createVerticalGlue());
+        fieldPanel.add(destinationPanel);
+        fieldPanel.add(Box.createVerticalGlue());
+
+        frame.add(fieldPanel);
+        frame.pack();
+        frame.setLocationRelativeTo(null);
+        frame.setVisible(true);
     }
 
     private void showFlightText(JTextPane flight, String text) {

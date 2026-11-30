@@ -18,18 +18,40 @@ public class FlightController {
         return search(origin, destination, date, airlineCode, "", "", false);
     }
 
-    public ArrayList<Flight> getFlights(){
+    public ArrayList<Flight> getFlights() throws SQLException{
 
         String sql = "SELECT * FROM flight";
 
         DatabaseConnection connection = DatabaseConnection.getInstance();
 
         return connection.executeQuery(sql, rows -> {
-            List<Flight> flights = new ArrayList<>();
+            ArrayList<Flight> flights = new ArrayList<>();
             while (rows.next()) {
-                flights.add(new Flight(rows.getInt("FlightId"),
-                        rows.getString("flightDesignator")));
+                Timestamp departure = rows.getTimestamp("leaves_at");
+                Timestamp arrival = rows.getTimestamp("lands_at");
+
+                Aircraft aircraft = new Aircraft(rows.getString("tail_number"), null,null);
+
+                Route route = new Route(rows.getString("origin"), rows.getString("destination"));
+
+                Flight flight = new Flight(
+                        rows.getInt("scheduled_flight_id"),
+                        rows.getString("flight_designator"),
+                        aircraft,
+                        route,
+                        null,
+                        null,
+                        departure.toLocalDateTime(),
+                        arrival.toLocalDateTime(),
+                        rows.getBigDecimal("fare"),
+                        rows.getInt("seat_capacity"),
+                        0,
+                        rows.getBoolean("scheduled")
+                );
+
+                flights.add(flight);
             }
+
             return flights;
         });
     }
