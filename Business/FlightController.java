@@ -2,6 +2,7 @@ package Business;
 
 import Data.DatabaseConnection;
 
+import java.math.BigDecimal;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.LocalDate;
@@ -54,6 +55,32 @@ public class FlightController {
 
             return flights;
         });
+    }
+
+    public int addFlight(int flight_id, String flight_designator, Aircraft aircraft,
+    Route route, Timestamp departure, Timestamp arrival, BigDecimal fare, int capacity, boolean scheduled) throws SQLException {
+
+        String sql = """
+                 INSERT INTO airplane (scheduled_flight_id, flight_designator, tail_number, origin
+                 , destination, leaves_at, lands_at, fare, seat_capacity, scheduled)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """;
+        DatabaseConnection connection = DatabaseConnection.getInstance();
+
+        return connection.executeUpdate(sql, flight_id, flight_designator, aircraft.getTailNumber(), route.getOrigin()
+        , route.getDestination(), departure, arrival, fare, capacity, scheduled);
+
+    }
+
+    public int removeFlight(int flight_id) throws SQLException {
+        String sql = """
+                DELETE FROM flight
+                WHERE flight_id = ?
+        """;
+        DatabaseConnection connection = DatabaseConnection.getInstance();
+
+        return connection.executeUpdate(sql, flight_id);
+
     }
 
     public ArrayList<Flight> findBookableFlights(String origin, String destination, LocalDate date,

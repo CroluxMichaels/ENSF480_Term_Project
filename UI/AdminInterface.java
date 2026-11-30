@@ -6,7 +6,9 @@ import Data.DatabaseConnection;
 
 import java.awt.event.MouseListener;
 import java.awt.event.MouseEvent;
+import java.math.BigDecimal;
 import java.sql.SQLException;
+import java.sql.Timestamp;
 import java.util.List;
 import java.util.concurrent.ExecutionException;
 import javax.swing.*;
@@ -27,9 +29,26 @@ public class AdminInterface implements ActionListener, MouseListener {
     private JTextField airplaneModelField;
     private JLabel originLabel;
     private JTextField originField;
+
     private JLabel destinationLabel;
     private JTextField destinationField;
     private JLabel statusLabel;
+    private JLabel flightIdLabel;
+
+    private JLabel flightDesignatorLabel;
+    private JLabel leavesAtLabel;
+    private JLabel landsAtLabel;
+    private JLabel fareLabel;
+    private JLabel seatCapacityLabel;
+    private JLabel scheduledLabel;
+
+    private JTextField flightIdField;
+    private JTextField flightDesignatorField;
+    private JTextField leavesAtField;
+    private JTextField landsAtField;
+    private JTextField fareField;
+    private JTextField seatCapacityField;
+    private JTextField scheduledField;
 
     private final AircraftController aircraftController = new AircraftController();
     private final RouteController routeController = new RouteController();
@@ -41,6 +60,8 @@ public class AdminInterface implements ActionListener, MouseListener {
         JButton aircraftButton = new JButton("Manage Aircraft");
         JButton routesButton = new JButton("Manage Routes");
         JButton flightsButton = new JButton("Manage Flights");
+        JButton addFlightButton = new JButton("Add Flight");
+        JButton removeFlightButton = new JButton("Remove Flight");
         logoutButton = new JButton("Log Out");
         statusLabel = new JLabel(" ", SwingConstants.CENTER);
 
@@ -62,6 +83,24 @@ public class AdminInterface implements ActionListener, MouseListener {
         destinationField = new JTextField("Enter Destination", 15);
         statusLabel = new JLabel("");
         statusLabel.setAlignmentX(Component.CENTER_ALIGNMENT);
+
+        flightDesignatorLabel = new JLabel("Flight Designator");
+        flightDesignatorField = new JTextField("Enter Flight Designator", 15);
+
+        leavesAtLabel = new JLabel("Leaves At (YYYY-MM-DD HH:MM:SS)");
+        leavesAtField = new JTextField("Enter Departure Date/Time", 15);
+
+        landsAtLabel = new JLabel("Lands At (YYYY-MM-DD HH:MM:SS)");
+        landsAtField = new JTextField("Enter Arrival Date/Time", 15);
+
+        fareLabel = new JLabel("Fare");
+        fareField = new JTextField("Enter Fare", 15);
+
+        seatCapacityLabel = new JLabel("Seat Capacity");
+        seatCapacityField = new JTextField("Enter Seat Capacity", 15);
+
+        scheduledLabel = new JLabel("Scheduled (true/false)");
+        scheduledField = new JTextField("true", 15);
 
         JPanel panel = new JPanel(new GridLayout(5, 1, 0, 10));
         panel.setBorder(BorderFactory.createEmptyBorder(24, 36, 24, 36));
@@ -98,6 +137,8 @@ public class AdminInterface implements ActionListener, MouseListener {
         aircraftButton.addActionListener(e -> showAircraft(flights));
         routesButton.addActionListener(this);
         flightsButton.addActionListener(this);
+        addFlightButton.addActionListener(e -> addFlight());
+        removeFlightButton.addActionListener(e -> removeFlight());
         logoutButton.addActionListener(this);
 
         JPanel tailNumberPanel = new JPanel();
@@ -124,6 +165,41 @@ public class AdminInterface implements ActionListener, MouseListener {
         destinationPanel.add(destinationLabel);
         destinationPanel.add(destinationField);
         destinationPanel.setLayout(new FlowLayout());
+
+        JPanel flightIdPanel = new JPanel();
+        flightIdPanel.add(flightIdLabel);
+        flightIdPanel.add(flightIdField);
+        flightIdPanel.setLayout(new FlowLayout());
+
+        JPanel flightDesignatorPanel = new JPanel();
+        flightDesignatorPanel.add(flightDesignatorLabel);
+        flightDesignatorPanel.add(flightDesignatorField);
+        flightDesignatorPanel.setLayout(new FlowLayout());
+
+        JPanel leavesAtPanel = new JPanel();
+        leavesAtPanel.add(leavesAtLabel);
+        leavesAtPanel.add(leavesAtField);
+        leavesAtPanel.setLayout(new FlowLayout());
+
+        JPanel landsAtPanel = new JPanel();
+        landsAtPanel.add(landsAtLabel);
+        landsAtPanel.add(landsAtField);
+        landsAtPanel.setLayout(new FlowLayout());
+
+        JPanel farePanel = new JPanel();
+        farePanel.add(fareLabel);
+        farePanel.add(fareField);
+        farePanel.setLayout(new FlowLayout());
+
+        JPanel seatCapacityPanel = new JPanel();
+        seatCapacityPanel.add(seatCapacityLabel);
+        seatCapacityPanel.add(seatCapacityField);
+        seatCapacityPanel.setLayout(new FlowLayout());
+
+        JPanel scheduledPanel = new JPanel();
+        scheduledPanel.add(scheduledLabel);
+        scheduledPanel.add(scheduledField);
+        scheduledPanel.setLayout(new FlowLayout());
 
         JPanel actionPanel = new JPanel(new FlowLayout());
         actionPanel.add(addButton);
@@ -153,6 +229,7 @@ public class AdminInterface implements ActionListener, MouseListener {
         fieldPanel.add(Box.createVerticalGlue());
         fieldPanel.add(destinationPanel);
         fieldPanel.add(Box.createVerticalGlue());
+
 
         frame.add(fieldPanel);
         frame.pack();
@@ -322,20 +399,65 @@ public class AdminInterface implements ActionListener, MouseListener {
         }.execute();
     }
 
+    private void addFlight() {
+
+        FlightController flightController = new FlightController();
+
+        int flightId = Integer.parseInt(flightIdField.getText());
+        int seatCapacity = Integer.parseInt(seatCapacityField.getText());
+        String flightDesignator = flightDesignatorField.getText();
+        String tailNumber = tailNumberField.getText();
+        String origin = originField.getText();
+        String destination = destinationField.getText();
+        Timestamp leavesAt = Timestamp.valueOf(leavesAtField.getText());
+        Timestamp landsAt = Timestamp.valueOf(landsAtField.getText());
+        BigDecimal fare = new BigDecimal(fareField.getText());
+        boolean scheduled = Boolean.parseBoolean(scheduledField.getText());
+
+        Aircraft aircraft = new Aircraft(tailNumber, null, null);
+
+        Route route = new Route(origin, destination);
+
+        try {
+            flightController.addFlight(flightId, flightDesignator, aircraft,
+                    route, leavesAt, landsAt, fare, seatCapacity, scheduled);;
+            statusLabel.setText("flight added.");
+        } catch (SQLException ex) {
+            statusLabel.setText("Could not add flight.");
+            ex.printStackTrace();
+        }
+    }
+
+    private void removeFlight() {
+
+        FlightController flightController = new FlightController();
+
+        int flightId = Integer.parseInt(flightIdField.getText());
+
+
+        try {
+            flightController.removeFlight(flightId);
+            statusLabel.setText("Flight removed.");
+        } catch (SQLException ex) {
+            statusLabel.setText("Could not remove flight.");
+            ex.printStackTrace();
+        }
+    }
 
     private void addAircraft() {
 
         String tailNumber = tailNumberField.getText();
         String carrierCode = carrierCodeField.getText();
         String modelName = airplaneModelField.getText();
-            try {
-                aircraftController.addAircraft(tailNumber,carrierCode,modelName);
-                statusLabel.setText("Airplane added.");
-            } catch (SQLException ex) {
-                statusLabel.setText("Could not add airplane.");
-                ex.printStackTrace();
-            }
+        try {
+            aircraftController.addAircraft(tailNumber,carrierCode,modelName);
+            statusLabel.setText("Airplane added.");
+        } catch (SQLException ex) {
+            statusLabel.setText("Could not add airplane.");
+            ex.printStackTrace();
         }
+    }
+
 
     private void removeAircraft() {
 
