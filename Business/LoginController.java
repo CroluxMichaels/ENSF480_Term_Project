@@ -25,4 +25,18 @@ public class LoginController {
             return "N/A";
         }, username, password);
     }
+
+    public String getAdminName(String username) throws SQLException {
+        String query = """
+                SELECT given_name, family_name FROM person
+                WHERE login_name = ? AND role_name = 'ADMIN' AND account_status = 'ACTIVE'
+                """;
+        return DatabaseConnection.getInstance().executeQuery(query, rows -> {
+            if (!rows.next()) {
+                throw new SQLException("The administrator account is unavailable.");
+            }
+            String name = (rows.getString("given_name") + " " + rows.getString("family_name")).strip();
+            return name.isEmpty() ? username : name;
+        }, username);
+    }
 }

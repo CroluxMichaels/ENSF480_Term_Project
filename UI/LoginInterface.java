@@ -95,8 +95,9 @@ public class LoginInterface implements ActionListener, MouseListener {
                 frame.dispose();
             }
             else if (role.equals("admin")) {
-                statusLabel.setText("Admin login successful!");
-                //AdminInterface adminInterface = new AdminInterface();
+                String adminName = loginController.getAdminName(username);
+                new AdminInterface().setupAdminUI(adminName);
+                frame.dispose();
             }
         } catch (SQLException exception) {
             statusLabel.setText("Unable to connect to the database.");
